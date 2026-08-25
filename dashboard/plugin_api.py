@@ -1251,7 +1251,9 @@ async def evidence(task_id: str, board: Optional[str] = Query(None)):
 def _fixtures_dir() -> Path:
     home = os.environ.get("HERMES_HOME", "").strip()
     if home:
-        return Path(home).expanduser() / "fixtures"
+        candidate = Path(home).expanduser() / "fixtures"
+        if candidate.is_dir():
+            return candidate
     return Path(__file__).resolve().parent / "fixtures"
 
 

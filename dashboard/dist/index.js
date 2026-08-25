@@ -391,8 +391,9 @@
       ]).then(function (responses) {
         if (cancelled) return;
         var detail = responses[0] || {};
+        var task = detail.task || detail;
         var conversation = responses[1] || {};
-        setTaskDetail(Object.assign({}, detail, { conversation: conversation.events || [] }));
+        setTaskDetail(Object.assign({}, task, { conversation: conversation.events || [] }));
         setEvidence(responses[2]);
         setTaskDetailLoading(false);
       }).catch(function (err) {

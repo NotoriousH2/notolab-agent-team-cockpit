@@ -35,6 +35,18 @@ def _write_fixture(home: Path, name: str, data: dict) -> None:
     )
 
 
+def test_fixture_dir_falls_back_to_installed_plugin(monkeypatch, tmp_path):
+    """Active installs keep bundled fixtures beside plugin_api.py."""
+    home = tmp_path / "hermes-home"
+    home.mkdir()
+    plugin = tmp_path / "installed-plugin" / "dashboard"
+    bundled = plugin / "fixtures"
+    bundled.mkdir(parents=True)
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    monkeypatch.setattr(plugin_api, "__file__", str(plugin / "plugin_api.py"))
+    assert plugin_api._fixtures_dir() == bundled
+
+
 def test_replay_fixtures_list(client, hermes_home):
     make_board(hermes_home, "default")
     _write_fixture(
