@@ -261,7 +261,7 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 |---|---|---|---|
 | L0 | 워커 주장 | `task_runs.outcome=completed` run의 `summary`, `tasks.result`, 워커 댓글([HANDOFF] 포함) | "자기보고 — 독립 검증 전" 워터마크. 단독으로는 어떤 "완료" 색도 사용 금지 |
 | L1 | 실행 기록 | `task_runs` 행(outcome, metadata의 `tests_run`/`changed_files`/`commit` 등 구조 필드), kernel events(`spawned/heartbeat/completed` 등) | run metadata에 `commit` SHA가 40자 hex여야 "커밋 검증됨" 서브배지, 아니면 "SHA 없음" |
-| L2 | 독립 리뷰 | `review_requested`/`changes_requested` events + 리뷰어 프로필(`bori` 고정, `unknown` 리뷰어는 L1로 강등) 댓글 | changes_requested 존재 시 "반려됨" 배지(검은 줄) |
+| L2 | 독립 리뷰 | **L2 승인 = §9.1 판정식이 True인 `task_runs` run**(bori completed + review provenance). `review_requested`/`changes_requested` 이벤트와 bori 댓글은 *과정 신호*일 뿐 — 이들로 L2를 부여하지 않는다. `unknown` 리뷰어 run은 L1으로 강등 | changes_requested 이벤트가 그 run 이전에 존재하면 "반려됨" 배지(검은 줄) |
 | L3 | CI | (a) 증거 링크 구조화 댓글 `evidence:ci <url>` (github.com/<owner>/<repo>/actions/runs/<id> 형태) → 백엔드가 GET, (b) run metadata의 `ci_run_id` | 성공/실패/진행 = API JSON의 `conclusion`/`status`. 토큰 없이 404/403이면 "외부 증거 미확인(링크만)" — L3 미승인 상태로 표시 |
 | L4 | 브라우저 게이트 | `evidence:browser <url>` 구조화 댓글 + 해당 태스크의 `task_attachments`에 이미지(screenshot)가 1건 이상 존재 | 둘 다 만족 시에만 L4 승인, 아니라면 "미확인" |
 | L5 | 최종 수락 | `done` 상태 **그리고** L2 승인 리뷰 **그리고** (`evidence:accept` 구조화 댓글 또는 `coco` 프로필의 `acceptance: <결론>` 댓글) | 세 조건 모두. `done` 단독은 **절대** L5가 아님 (UI에서 "완료(수락 전)"로만 표시) |
@@ -269,6 +269,23 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 - GitHub fetch 규칙: GET-only, timeout 5s, 응답 캐시 60s, body 중 `Authorization`/토큰 문자열은 응답에서 **단정적 제거**. URL 정규화(§9.2) 실패 시 해당 항목은 "유효하지 않은 링크".
 - EvidenceItem 스키마: `{"tier":0..5,"label_ko","source":"run"|"event"|"comment"|"github"|"attachment","ref":{"task_id"|"run_id"|"comment_id","commit"?,"url"?},"verified":bool,"detail_ko","at":int}`.
 - `acceptance` 필드: `{"l5":true,"by":"coco","at":int} | {"l5":false,"missing":["l2_review"|"accept_comment"|"done"]}`.
+
+### 9.1 L2 승인 판정식 (canonical, 단정적)
+
+`L2_approved(run) := run.outcome == "completed" AND run.profile == "bori" AND (run.metadata.approval == "manual" OR run.metadata.source_status == "review")`
+
+- `run.metadata`는 `task_runs.metadata`의 JSON 파싱 결과(파싱 실패 = `null` → 판정식 False).
+- `review_requested` / `changes_requested` **이벤트는 승인이 아니다** (요청/반려 신호). 이 두 신호만 존재하고 §9.1=True인 run이 없으면 어떤 L2 승인도 없다.
+- 대화 매핑(`TEACHING_EVENT_PROTOCOL.md` §3): 판정식=True인 run 종료 후보만 `review_approved`(tier 2)로 발행. 그렇지 않은 run 종료는 `completed`(L0) 또는 `run_failed`(L1).
+- L5의 `l2_review` 조건은 **이 판정식만** 참조(§9 L5 행).
+- 테스트(`tests/test_evidence.py::test_l2_predicate_*`):
+  - (양성) `outcome=completed, profile=bori, metadata={"source_status":"review"}` → True
+  - (양성) `outcome=completed, profile=bori, metadata={"source_status":"review","approval":"manual"}` → True
+  - (음성) `review_requested`+`changes_requested` 이벤트만 존재, completed run 없음 → L2 승인 0건
+  - (음성) `completed, profile=bori, metadata=null` (provenance 없음) → False
+  - (음성) `completed, profile=nari, metadata={"source_status":"review"}` (비리뷰어) → False
+  - (음성) `outcome=blocked, profile=bori, metadata={"source_status":"review"}` (미완료) → False
+  - (매핑) (양성) run + `task_events`에 `review_requested` 존재해도 `review_approved`는 1건만(run 종료 후보 기준, 이벤트는 별도 `review_requested` kind로만 매핑 — 중복 발행 금지)
 
 ### 9.2 URL 정규화 (증거 링크, 예시 포함)
 1. 앞뒤 공백 제거, `http://`|`https://` 스킴만 허용. `javascript:`, `file:`, `data:`, 상대 URL → 기각.
@@ -335,10 +352,10 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 
 | # | 규칙 | 강제 방법 |
 |---|---|---|
-| S1 | HTML/JSX 주입 없음: 어떤 사용자 생성 문자열(댓글, title, body, summary, metadata 문자열, attachment filename)도 마크업으로 해석되지 않음 | `tests/security/test_xss.py`: payload 댓글 fixture → API 응답 JSON이 문자열인 것 + JS 번들 정적 분석(`"dangerouslySetInnerHTML"` 미존재, `innerHTML` 미존재, `eval`/`new Function` 미존재) |
+| S1 | HTML/JSX 주입 없음: 어떤 사용자 생성 문자열(댓글, title, body, summary, metadata 문자열, attachment filename)도 마크업으로 해석되지 않음. **계약(단정적)**: 백엔드 scrub(§PROTOCOL 5)은 제어 문자 치환 + 시크릿 마스킹만 수행하고, `<`/`>`/마크업 문자열은 **제거하지 않고 원문 보존**한다. 안전성은 프론트엔드의 텍스트 노드 렌더링(React escaping)에 위임 — `dangerouslySetInnerHTML`/`innerHTML`/`eval` 경로는 존재하지 않으므로 어떤 마크업도 재구성될 수 없다 | `tests/security/test_xss.py`: payload 댓글 fixture → (a) API 응답 JSON이 문자열이고 payload 원문(`<img src=x onerror=alert(1)>`)이 **자문 그대로** 보존된 것(태그 제거 아님), (b) JS 번들 정적 분석(`"dangerouslySetInnerHTML"` 미존재, `innerHTML` 미존재, `eval`/`new Function` 미존재) |
 | S2 | 경로 탐색 없음: fixture/attachment 접근은 plugin dir / board attachments root 안에서만 | `test_path_traversal.py`: `../../etc/passwd` 형태 id/slug 요청 → 400/404 + 파일 미노출 (fixture id 정규: `^[a-z0-9-]+$`) |
 | S3 | 명령 실행 없음: 백엔드 어디에도 `subprocess`, `os.system`, `os.popen`, `eval`, `exec(`, `shell=True` 없음 | `test_command_injection.py`: 정적 분석(허용 파일 전체) + fixture title에 `$(rm -rf)` 포함 시 어떤 side-effect도 없음(DB 변경 0으로 검증) |
-| S4 | 시크릿 누출 없음: 응답에 세션 토큰, `GITHUB_TOKEN` 값, `password/secret/api_key/private_token` 키의 원문값이 500자 이상 연속으로 안 포함 | `test_secret_leak.py`: 토큰 env 주입 fixture → 모든 GET 응답 스캔 |
+| S4 | 시크릿 누출 없음: (a) 주입된 **sentinel 시크릿 값의 원문(정확한 부분 문자열)이 어떤 응답(모든 GET JSON + WS 프레임)에 1회라도 등장하면 길이 무관 즉시 hard fail** (단일 토큰/짧은 비밀번호 포함), (b) `password`/`secret`/`api_key`/`api-key`/`token`/`private_token`/`authorization` 키를 가진 JSON 값은 재귀적으로 `<masked>`로 교체 (키 대소문자 무시, 중첩 dict/list 전체 탐색; 값이 문자열이면 교체, 문자열이 아니면 null), (c) 세션 토큰 원문 응답 0건 | `test_secret_leak.py`: 토큰 env 주입 fixture(긴 토큰 64자 + 짧은 8자 + 중간 24자) → (a) sentinel scan: 주입 시크릿의 완전한 원문이 어떤 응답 어디에도 0건, (b) 민감 키 재귀 마스킹 확인(중첩 metadata 3레벨 포함), (c) `Authorization` 헤더/토큰 문자열 미포함 |
 | S5 | 읽기 전용 강제: `plugin_api.py`에서 DB 접속이 `mode=ro` URI만 | `test_readonly_enforced.py`: `plugin_api.py` 소스에서 `sqlite3.connect` 호출부 전원이 `?mode=ro` 포함 정적 검증 + 임시 DB 체크섬(모든 GET 실행 전/후 byte 동일) |
 | S6 | 프론트엔드 토큰 직접 읽기 금지 (`window.__HERMES_SESSION_TOKEN__` 코드 참조) | `test_token_guard.py` (번들 가드 패턴 복제) |
 | S7 | WS 미인가 차단 확인 | e2e: 토큰 없이 WS 업그레이드 → close 1008 |
@@ -361,7 +378,7 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 - E1 설치: `scripts/install.sh` → `GET /api/dashboard/plugins`에 name 존재, 탭 "Cockpit" nav에 렌더.
 - E2 라이브: 태스크 A 선택 후 CLI로 `hermes kanban comment` 실행 → 3초 내 피드에 해당 댓글 DOM 등장 (텍스트 일치).
 - E3 리플레이 결정론: `demo-lecture`를 1×로 끝까지 재생 → 수집 이벤트 로그 J. speed 1×로 재재생 → J' ≡ J (순서·문자열·시간 표시).
-- E4 XSS: payload 댓글 → DOM에서 문자 그대로(태그 미구성, `document.querySelectorAll("img")` 0증가).
+- E4 XSS: payload 댓글 → DOM에서 **자문 그대로**(태그 미구성, `document.querySelectorAll("img")` 0증가) 렌더되되, DOM 텍스트 노드의 값은 API가 반환한 scrubbed 문자열과 byte-동일 (태그 문자열이 삭제/변형되지 않는 것을 검증 — 백엔드 마크업 제거 계약 위반 감지).
 - E5 인증: 미쿠키 브라우저 → `GET .../board` = 401, WS = 1008.
 - E6 uninstall: `scripts/uninstall.sh` → `/api/dashboard/plugins`에서 name 소실, 임시 보드 DB 체크섬 전후 동일.
 - 실행: `cd <repo> && ./e2e/run_all.sh` (playwright mjs, headless chromium, timeout 120s/경우).
@@ -384,7 +401,7 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 
 ## 15. Performance
 
-`PERFORMANCE_CONTRACT.md`가 canonical. 요약: 데이터셋 D1(20태스크/500이벤트)·D2(200/5k)·D3(2,000/50k), `GET /board` p95 ≤ 150ms(D2) / ≤ 500ms(D3), 초기 렌더 ≤ 2s(D2) / ≤ 5s(D3), 라이브 지연 ≤ 3s, 리플레이 1× 처리 ≥ 60 events/s, payload 상한 D2 ≤ 1.5MB / D3 ≤ 15MB, 피드 DOM 행 ≤ 200. 실패 = 계약 위반(CI 게이트).
+`PERFORMANCE_CONTRACT.md`가 canonical. 요약: 데이터셋 D1(20태스크/500이벤트)·D2(200/5k)·D3(2,000/50k), `GET /board` p95 ≤ 150ms(D2) / ≤ 500ms(D3), 초기 렌더 ≤ 2s(D2) / ≤ 5s(D3), 라이브 지연 ≤ 3s, unpaced 매핑 처리량 P12 p95 ≤ 200ms(D3) + unpaced 풀 렌더 P14 p95 ≤ 3s(D3) — 1×/2×/4× paced 재생 속도는 UX 페이스일 뿐 처리량 게이트와 무관(§7.2, PERF §2), payload 상한 D2 ≤ 1.5MB / D3 ≤ 15MB, 피드 DOM 행 ≤ 200. 실패 = 계약 위반(CI 게이트).
 
 ## 16. Verification commands (정확, 재현 가능)
 

@@ -55,11 +55,13 @@ D2 이벤트 kind 분포 (D1=각 ÷10, D3=각 ×10, 합계 정확히 일치해�
 | P9 | UI 초기 렌더 (탭 마운트 → 3패널 DOM 최초 페인트) | D2 | ≤ 2 s | Playwright (e2e/perf.e2e.mjs) |
 | P10 | UI 초기 렌더 | D3 | ≤ 5 s | Playwright |
 | P11 | 라이브 갱신 (댓글 생성 → 피드 DOM 반영) | 라이브 | ≤ 3 s | e2e E2와 동일 방법 |
-| P12 | 리플레이 처리량 (1× 기준, 250ms 틱) | D3 | ≥ 60 events/s | run_bench (Python replay engine 시뮬레이션) |
+| P12 | **Unpaced** ConversationEvent 매핑 처리량 — Python `build_conversation(events, comments, runs, tasks)` 단일 호출(전체 D3 스냅샷 → `ConversationEvent[]`, 250ms 틱/페이스 대기 **없음**) | D3 | p95 ≤ 200 ms (반복 5회) | run_bench |
 | P13 | 피드 DOM 동시 렌더 행 | D3 | ≤ 200 (항상) | Playwright (스크롤 후 계수) |
+| P14 | **Unpaced** 리플레이 풀 렌더 — D3 픽스처 `t=0→T_max` 시크 일괄 적용(250ms 틱 없음, 가상화 활성), headless chromium에서 DOM settle 완료 | D3 | p95 ≤ 3 s | Playwright (e2e/perf.e2e.mjs) |
 
 - P1~P8, P12는 `run_bench.py`가 출력: 각 지표 `mean/p50/p95/max` + 임계 비교 + `PASS/FAIL`, 전체 FAIL이면 exit 1.
-- P9~P11, P13는 e2e (`e2e/run_all.sh` 내 perf 케이스)가 측정.
+- P9~P11, P13, P14는 e2e (`e2e/run_all.sh` 내 perf 케이스)가 측정.
+- **Paced/unpaced 분리 (확정)**: 1×/2×/4× 재생(틱=250ms, 틱당 seq +1/+2/+4 — SPEC §7.2)은 UX 페이스이며 처리량 게이트와 무관하다(1×는 정의상 ~4 seq/s 출력). P12/P14는 페이스 대기 없이 측정된 순수 처리력만 판정.
 - **초과 시 동작**: exit 1 + `benchmarks/results-<dataset>.json` 기록. T4(SPEC §21)의 완화(lazy detail)를 구현하되 여전히 초과하면 Nari 재심의 (스펙 변경 커밋) — 구현자의 일방적 임계 변경 금지.
 
 ## 3. 정확 명령 (재현)
