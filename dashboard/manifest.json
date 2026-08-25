@@ -1,0 +1,11 @@
+{
+  "name": "notolab-agent-team-cockpit",
+  "label": "Cockpit",
+  "description": "NotoLAB 교육용 멀티 에이전트 개발 콕핏 (읽기 전용 Kanban 뷰 + 대화/리플레이/증거)",
+  "icon": "BarChart3",
+  "version": "1.0.0",
+  "tab": { "path": "/cockpit", "position": "after:kanban" },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}
