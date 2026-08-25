@@ -261,31 +261,52 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 |---|---|---|---|
 | L0 | 워커 주장 | `task_runs.outcome=completed` run의 `summary`, `tasks.result`, 워커 댓글([HANDOFF] 포함) | "자기보고 — 독립 검증 전" 워터마크. 단독으로는 어떤 "완료" 색도 사용 금지 |
 | L1 | 실행 기록 | `task_runs` 행(outcome, metadata의 `tests_run`/`changed_files`/`commit` 등 구조 필드), kernel events(`spawned/heartbeat/completed` 등) | run metadata에 `commit` SHA가 40자 hex여야 "커밋 검증됨" 서브배지, 아니면 "SHA 없음" |
-| L2 | 독립 리뷰 | **L2 승인 = §9.1 판정식이 True인 `task_runs` run**(bori completed + review provenance). `review_requested`/`changes_requested` 이벤트와 bori 댓글은 *과정 신호*일 뿐 — 이들로 L2를 부여하지 않는다. `unknown` 리뷰어 run은 L1으로 강등 | changes_requested 이벤트가 그 run 이전에 존재하면 "반려됨" 배지(검은 줄) |
+| L2 | 독립 리뷰 | **L2 승인 = §9.1 판정식이 True인 `task_runs` run** (completed + review-lane provenance, **프로파일 비의존** — 일반 리뷰는 `task_events` claimed 이벤트(run_id 일치)의 `payload.source_status="review"`, parked 승인은 run metadata `{source_status:review, approval:manual}`). `review_requested`/`changes_requested` 이벤트와 리뷰어 댓글은 *과정 신호*일 뿐 — 이들로 L2를 부여하지 않는다 | changes_requested 이벤트가 그 run 이전에 존재하면 "반려됨" 배지(검은 줄) |
 | L3 | CI | (a) 증거 링크 구조화 댓글 `evidence:ci <url>` (github.com/<owner>/<repo>/actions/runs/<id> 형태) → 백엔드가 GET, (b) run metadata의 `ci_run_id` | 성공/실패/진행 = API JSON의 `conclusion`/`status`. 토큰 없이 404/403이면 "외부 증거 미확인(링크만)" — L3 미승인 상태로 표시 |
 | L4 | 브라우저 게이트 | `evidence:browser <url>` 구조화 댓글 + 해당 태스크의 `task_attachments`에 이미지(screenshot)가 1건 이상 존재 | 둘 다 만족 시에만 L4 승인, 아니라면 "미확인" |
-| L5 | 최종 수락 | `done` 상태 **그리고** L2 승인 리뷰 **그리고** (`evidence:accept` 구조화 댓글 또는 `coco` 프로필의 `acceptance: <결론>` 댓글) | 세 조건 모두. `done` 단독은 **절대** L5가 아님 (UI에서 "완료(수락 전)"로만 표시) |
+| L5 | 최종 수락 | `done` 상태 **그리고** §9.1 판정식이 True인 run이 1건 이상 (태스크 범위) **그리고** (`evidence:accept` 구조화 댓글 또는 `coco` 프로필의 `acceptance: <결론>` 댓글) | 세 조건 모두. `done` 단독은 **절대** L5가 아님 (UI에서 "완료(수락 전)"으로만 표시) |
 
 - GitHub fetch 규칙: GET-only, timeout 5s, 응답 캐시 60s, body 중 `Authorization`/토큰 문자열은 응답에서 **단정적 제거**. URL 정규화(§9.2) 실패 시 해당 항목은 "유효하지 않은 링크".
 - EvidenceItem 스키마: `{"tier":0..5,"label_ko","source":"run"|"event"|"comment"|"github"|"attachment","ref":{"task_id"|"run_id"|"comment_id","commit"?,"url"?},"verified":bool,"detail_ko","at":int}`.
 - `acceptance` 필드: `{"l5":true,"by":"coco","at":int} | {"l5":false,"missing":["l2_review"|"accept_comment"|"done"]}`.
 
-### 9.1 L2 승인 판정식 (canonical, 단정적)
+### 9.1 L2 승인 판정식 (canonical, 단정적, 프로파일 비의존)
 
-`L2_approved(run) := run.outcome == "completed" AND run.profile == "bori" AND (run.metadata.approval == "manual" OR run.metadata.source_status == "review")`
+```
+L2_approved(run) :=
+    run.outcome == "completed"
+    AND ( review_claimed(run) OR parked_manual_approval(run) )
 
-- `run.metadata`는 `task_runs.metadata`의 JSON 파싱 결과(파싱 실패 = `null` → 판정식 False).
-- `review_requested` / `changes_requested` **이벤트는 승인이 아니다** (요청/반려 신호). 이 두 신호만 존재하고 §9.1=True인 run이 없으면 어떤 L2 승인도 없다.
-- 대화 매핑(`TEACHING_EVENT_PROTOCOL.md` §3): 판정식=True인 run 종료 후보만 `review_approved`(tier 2)로 발행. 그렇지 않은 run 종료는 `completed`(L0) 또는 `run_failed`(L1).
-- L5의 `l2_review` 조건은 **이 판정식만** 참조(§9 L5 행).
-- 테스트(`tests/test_evidence.py::test_l2_predicate_*`):
-  - (양성) `outcome=completed, profile=bori, metadata={"source_status":"review"}` → True
-  - (양성) `outcome=completed, profile=bori, metadata={"source_status":"review","approval":"manual"}` → True
-  - (음성) `review_requested`+`changes_requested` 이벤트만 존재, completed run 없음 → L2 승인 0건
-  - (음성) `completed, profile=bori, metadata=null` (provenance 없음) → False
-  - (음성) `completed, profile=nari, metadata={"source_status":"review"}` (비리뷰어) → False
-  - (음성) `outcome=blocked, profile=bori, metadata={"source_status":"review"}` (미완료) → False
-  - (매핑) (양성) run + `task_events`에 `review_requested` 존재해도 `review_approved`는 1건만(run 종료 후보 기준, 이벤트는 별도 `review_requested` kind로만 매핑 — 중복 발행 금지)
+review_claimed(run) :=
+    exists e ∈ task_events
+      : e.task_id == run.task_id
+        AND e.kind == "claimed"
+        AND e.run_id == run.id
+        AND json(e.payload).source_status == "review"
+
+parked_manual_approval(run) :=
+    md = json_parse(run.metadata)   # 파싱 실패/비 dict = null
+    md is dict
+    AND md.source_status == "review"
+    AND md.approval == "manual"
+```
+
+- 근거(커널 동작, `hermes_cli/kanban_db.py`): (a) **일반 리뷰**는 `claim_review_task`가 run 행에 provenance를 남기지 않고 `task_events(kind='claimed', run_id=run.id)` payload에 `source_status="review"`를 기록함 (L4821-4825). (b) **parked manual approval**만 `complete_task`가 run.metadata에 `{source_status: "review", approval: "manual"}`를 합성함. (c) reviewer는 프로필 고정 **아님** — review lane을 claim한 어떤 프로필의 run도 승인 후보. 그래서 판정식에 `profile` 비교를 넣으면 이 보드의 실제 리뷰어 run(예: `coco`의 review claim)을 놓친다. `run.profile`은 표시(badge/speaker)에만 사용.
+- `json_parse` = `task_runs.metadata`의 JSON 파싱(실패 = `null`). `md`가 dict가 아니면 False.
+- `review_requested` / `changes_requested` **이벤트는 승인이 아니다** (요청/반려 신호 — 과정 신호). 이 두 이벤트만 존재하고 §9.1=True인 run이 없으면 어떤 L2 승인도 없다.
+- 대화 매핑(`TEACHING_EVENT_PROTOCOL.md` §3): 판정식=True인 run 종료 후보만 `review_approved`(tier 2)로 발행. 그렇지 않은 completed run 종료는 `completed`(tier 0, L0 워터마크), 그 외 outcome은 `run_failed`(tier 1). `review_approved`와 `review_requested`는 **별도 kind**로 각각 1건씩만 발행(중복 금지).
+- L5의 `l2_review` 조건은 **이 판정식만** 참조: 태스크의 run 중 §9.1=True가 1건 이상 + `done` + accept 신호 (SPEC §9 L5 행).
+- 테스트(`tests/test_evidence.py::test_l2_predicate_*`, 최소 10케이스):
+  - (양성 P1) **bori가 아닌 리뷰어**: run(outcome=completed, profile=**coco**, metadata=null) + `task_events`(kind=claimed, run_id=run.id, payload={source_status:"review"}) → True
+  - (양성 P2) **parked manual approval**: run(outcome=completed, profile=coco, metadata={"source_status":"review","approval":"manual"}) → True
+  - (음성 N1) `review_requested`+`changes_requested` 이벤트만 존재, completed run 0건 → 태스크의 L2 승인 0건
+  - (음성 N2) claim 없는 completed run (run_id 일치 claimed 이벤트 없음, metadata=null) → False
+  - (음성 N3) metadata 파싱 실패(문자열이 아닌/invalid JSON) → False
+  - (음성 N4) metadata `source_status="review"`만, `approval` 없음 → False (parked 형식은 두 키 모두 요구)
+  - (음성 N5) review claim은 있으나 run.outcome=**blocked** (미완료 리뷰) → False
+  - (음성 N6) 다른 run의 claimed 이벤트(다른 run_id)만 존재, 해당 run의 claimed 없음 → False
+  - (매핑 M1) run + `task_events`에 `review_requested` 존재 → `review_approved` 1건 + `review_requested` 1건만(중복 발행 금지)
+  - (매핑 M2) P1 run은 `review_approved`(tier 2, speaker=run.profile), P2 run도 `review_approved`(tier 2) — 두 경로 동일 kind/티어
 
 ### 9.2 URL 정규화 (증거 링크, 예시 포함)
 1. 앞뒤 공백 제거, `http://`|`https://` 스킴만 허용. `javascript:`, `file:`, `data:`, 상대 URL → 기각.
@@ -401,7 +422,7 @@ Hermes 웹 대시보드에 **독립 스탠드얼론 플러그인** `notolab-agen
 
 ## 15. Performance
 
-`PERFORMANCE_CONTRACT.md`가 canonical. 요약: 데이터셋 D1(20태스크/500이벤트)·D2(200/5k)·D3(2,000/50k), `GET /board` p95 ≤ 150ms(D2) / ≤ 500ms(D3), 초기 렌더 ≤ 2s(D2) / ≤ 5s(D3), 라이브 지연 ≤ 3s, unpaced 매핑 처리량 P12 p95 ≤ 200ms(D3) + unpaced 풀 렌더 P14 p95 ≤ 3s(D3) — 1×/2×/4× paced 재생 속도는 UX 페이스일 뿐 처리량 게이트와 무관(§7.2, PERF §2), payload 상한 D2 ≤ 1.5MB / D3 ≤ 15MB, 피드 DOM 행 ≤ 200. 실패 = 계약 위반(CI 게이트).
+`PERFORMANCE_CONTRACT.md`가 canonical. 요약: 데이터셋 D1(20태스크/500이벤트)·D2(200/5k)·D3(2,000/50k), `GET /board` p95 ≤ 150ms(D2) / ≤ 500ms(D3), 초기 렌더 ≤ 2s(D2) / ≤ 5s(D3), 라이브 지연 ≤ 3s, **unpaced 처리량 게이트 P15 ≥ 60 events/s**(매핑과 렌더 각각, D3, 정확한 타이밍 정의 PERF §2.1) + unpaced 매핑 p95 ≤ 200ms(P12) + unpaced 풀 렌더 p95 ≤ 3s(P14) — 1×/2×/4× paced 재생 속도는 UX 페이스일 뿐 처리량 게이트와 무관(§7.2, PERF §2), payload 상한 D2 ≤ 1.5MB / D3 ≤ 15MB, 피드 DOM 행 ≤ 200. 실패 = 계약 위반(CI 게이트).
 
 ## 16. Verification commands (정확, 재현 가능)
 
@@ -482,7 +503,7 @@ agent_reports/KONGYI_IMPL_REPORT.md
 ~/.hermes/kanban.db, ~/.hermes/kanban/**         (Kanban DB — 읽기조차 백엔드 런타임에 한정, 스크립트/테스트 fixture는 임시 HERMES_HOME만)
 ~/.hermes/plugins/<other>/**
 ```
-**프로파일 allowlist (UI/데이터에서 고정 5종):** `coco, nari, kongyi, bori, dori` (외부 assignee는 `unknown` 레인 degrade, §8). 리뷰어=L2 승인 주체: `bori`만. 수락 주체: `coco`만.
+**프로파일 allowlist (UI/데이터에서 고정 5종):** `coco, nari, kongyi, bori, dori` (외부 assignee는 `unknown` 레인 degrade, §8). L2 승인 주체: §9.1 판정식의 **프로파일 비의존** review-lane run (리뷰어 프로필 고정 아님). 수락 주체: `coco`만.
 
 ## 20. Ambiguity resolutions (확정, 옵션 미방치)
 
@@ -496,7 +517,7 @@ agent_reports/KONGYI_IMPL_REPORT.md
 | R6 | 테마 번들? | 없음. 활성 테마 CSS 변수 사용. |
 | R7 | i18n? | 없음. 한국어 고정 + 기술어 영문. |
 | R8 | GitHub 토큰? | 선택, read-only, 없으면 익명/미확인 표시. |
-| R9 | 리뷰어/수락자 | bori / coco 고정(§19). |
+| R9 | 리뷰어/수락자 | L2 승인 판정식(SPEC §9.1)은 **프로파일 비의존** — review lane claim provenance를 가진 어떤 프로필의 completed run도 승인. 수락(coco)만 프로필 고정(§19). UI 레인/팔레트는 5 프로파일 고정. |
 | R10 | 리플레이 "속도" 정의 | §7.2의 seq/틱 배속(실시간 시차 배속이 아님 — 결정론 우선). |
 | R11 | attachment 바이너리 서빙? | 없음. 메타데이터만 + 번들 API 링크. |
 | R12 | WS 재전송(lost frames)? | 클라이언트가 `since=cursor+1` 재요청 대신 **전체 스냅샷 재요청** (간이성, D3 payload 임계 내). |

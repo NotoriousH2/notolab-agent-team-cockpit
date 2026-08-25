@@ -65,7 +65,7 @@
 - 댓글의 `[PREFIX]` 판별: body의 **첫 라인**이 `[PLAN]` `[DECISION]` `[UPDATE]` `[HANDOFF]` `[FINDING]` 중 하나로 시작 (대문자 고정, 공백 허용).
 - `evidence:<source> <url>` 판별: 첫 라인이 `evidence:ci|browser|accept` + 공백 + URL (SPEC §9.2 정규화 통과해야 매핑, 아니면 일반 `comment`).
 - run 종료 이벤트는 `task_runs` 행(outcome, ended_at)에서 생성 — `task_events`의 `completed`가 없어도 run 행이 있으면 `completed`/`run_failed`를 발행(결정론: run 기반).
-- **L2 승인 이벤트**: `review_requested`/`changes_requested`는 tier 2(독립 리뷰 티어)의 *과정 신호*일 뿐 **승인이 아니다**. 승인은 SPEC §9.1 판정식(`task_runs` 원천: completed + 리뷰어 프로필 + provenance)이 True인 run 종료 후보만 `review_approved`로 매핑한다.
+- **L2 승인 이벤트**: `review_requested`/`changes_requested`는 tier 2(독립 리뷰 티어)의 *과정 신호*일 뿐 **승인이 아니다**. 승인은 SPEC §9.1 canonical 판정식(`task_runs` 원천: **completed + run-linked review provenance** — claimed 이벤트 `source_status=review` 또는 parked manual metadata; 프로파일 무관)이 True인 run 종료 후보만 `review_approved`로 매핑한다.
 - run 종료 후보의 kind 결정 순서(고정): (1) §9.1 판정식=True → `review_approved`(tier 2); (2) outcome=completed → `completed`(tier 0); (3) 그 외 outcome → `run_failed`(tier 1).
 
 ## 4. 구성 알고리즘 (순서 고정)
@@ -98,6 +98,6 @@
 ## 7. 테스트 계약
 
 - `tests/test_conversation.py`는 §3의 **모든 행**을 fixture로 검증 (최소 23 케이스: 22 매핑 — `review_approved` 포함 — + unknown fallback).
-- L2 판정식 테스트(§9.1, SPEC): (양성) bori+completed+`metadata.source_status=review`, (양성) `approval=manual` 합성 metadata, (음성) `review_requested`+`changes_requested`만 존재, (음성) provenance 없는 bori completed run, (음성) 비리뷰어 completed run → `tests/test_evidence.py::test_l2_predicate_*`.
+- L2 판정식 테스트(SPEC §9.1, **프로파일 비의존** — 판정식에 `profile` 비교 없음): (양성 P1) bori가 **아닌** 리뷰어(coco, metadata=null) + run-linked claimed 이벤트 `source_status="review"`, (양성 P2) parked manual 합성 metadata `{source_status:"review", approval:"manual"}`, (음성 N1) `review_requested`+`changes_requested`만, (음성 N2) provenance 없는 completed run, (음성 N3) metadata 파싱 실패, (음성 N4) `source_status="review"`만(approval 없음), (음성 N5) review claim 있으나 outcome=blocked, (음성 N6) 다른 run_id의 claimed만, (매핑 M1) `review_approved`+`review_requested` 각 1건(중복 금지), (매핑 M2) P1/P2 동일 kind·티어 → `tests/test_evidence.py::test_l2_predicate_*` (최소 10케이스, SPEC §9.1 목록과 1:1).
 - 정렬 키 충돌 테스트: (a) 동일 ts에 event/comment/run_end 3종이 id를 공유해도 순서 event→comment→run_end 고정, (b) 동일 ts의 run 종료 2건 → run id 오름차순 → `tests/test_conversation.py::test_sort_key_collisions`.
 - JS/Python 동등성: `benchmarks/build_fixtures.py`가 Python 구현으로 ConversationEvent를 생성해 fixture에 `expected_conversation.json`로 동봉; JS 단에서 재생 파이프라인과 비교 (E3, SPEC §13.2).

@@ -55,13 +55,14 @@ D2 이벤트 kind 분포 (D1=각 ÷10, D3=각 ×10, 합계 정확히 일치해�
 | P9 | UI 초기 렌더 (탭 마운트 → 3패널 DOM 최초 페인트) | D2 | ≤ 2 s | Playwright (e2e/perf.e2e.mjs) |
 | P10 | UI 초기 렌더 | D3 | ≤ 5 s | Playwright |
 | P11 | 라이브 갱신 (댓글 생성 → 피드 DOM 반영) | 라이브 | ≤ 3 s | e2e E2와 동일 방법 |
-| P12 | **Unpaced** ConversationEvent 매핑 처리량 — Python `build_conversation(events, comments, runs, tasks)` 단일 호출(전체 D3 스냅샷 → `ConversationEvent[]`, 250ms 틱/페이스 대기 **없음**) | D3 | p95 ≤ 200 ms (반복 5회) | run_bench |
+| P12 | **Unpaced** ConversationEvent 매핑 레이턴시 — Python `build_conversation(events, comments, runs, tasks)` 단일 호출(전체 D3 스냅샷 → `ConversationEvent[]`, 250ms 틱/페이스 대기 **없음**) | D3 | p95 ≤ 200 ms (warmup 1 + 반복 5) | run_bench |
 | P13 | 피드 DOM 동시 렌더 행 | D3 | ≤ 200 (항상) | Playwright (스크롤 후 계수) |
-| P14 | **Unpaced** 리플레이 풀 렌더 — D3 픽스처 `t=0→T_max` 시크 일괄 적용(250ms 틱 없음, 가상화 활성), headless chromium에서 DOM settle 완료 | D3 | p95 ≤ 3 s | Playwright (e2e/perf.e2e.mjs) |
+| P14 | **Unpaced** 리플레이 풀 렌더 레이턴시 — D3 픽스처 `t=0→T_max` 시크 일괄 적용(250ms 틱 없음, 가상화 활성), headless chromium에서 DOM settle 완료 | D3 | p95 ≤ 3 s (warmup 1 + 반복 5) | Playwright (e2e/perf.e2e.mjs) |
+| P15 | **Unpaced 처리량 게이트 ≥ 60 events/s** (1× paced 재생과 분리) — 1× 재생은 250ms 틱당 seq +1로 정의상 ~4 events/s를 출력하는 UX 페이스이며(P12/P14/P15와 무관, SPEC §7.2), P15는 페이스 대기 없이 측정된 순수 처리력. 두 서브게이트, 각각 **rate = N_out / (t_end − t_start)**: **P15a(매핑)** — D3 전체 스냅샷(입력: 50,000 events + 4,000 comments + 2,500 runs / 2,000 tasks)에 Python `build_conversation` 단일 호출. N_out = 반환된 `ConversationEvent` 수. t_start = 호출 직전, t_end = 반환 직후(`json.dumps` 직렬화 시간 제외). **P15b(렌더)** — 같은 N_out, t_start = D3 픽스처 JSON 파싱 완료 시점(페이지 내), t_end = `t=0→T_max` 일괄 시크(250ms 틱 없음) 후 DOM settle 완료 시점(MutationObserver 250ms 무변화). headless chromium, 가상화 활성. warmup 1회 + 반복 5회, 반복별 rate를 `results-d3.json`에 기록. **N_out 결정론 불변식**: N_out = 커밋된 D3 픽스처 `expected_conversation.json`의 길이(`build_fixtures.py`가 같은 pure 매핑으로 생성) = (이벤트 후보 50,000 − commented 4,000[§4-2a 후보 미발행] − M_run) + 댓글 후보 4,000 + run 종료 후보 2,500, 여기서 M_run = D3 outcome 계열 이벤트(kind ∈ {completed, timed_out, crashed, spawn_failed, gave_up}; D3 분포상 2,500+200+100+100=2,900) 중 **run_id가 실제 task_runs 행과 대응하는 개수**(§4-2b — 대응 run의 종료 후보만 중복 발행이 억제). 0 ≤ M_run ≤ 2,500이므로 **49,600 ≤ N_out ≤ 52,500**이며, `run_bench.py`는 매 실행 N_out == 픽스처 길이임을 assert(불일치 = 결정론 깨짐 = 즉시 FAIL) | D3 | **min(5회 반복) ≥ 60 events/s** (P15a·P15b 각각. P12/P14 레이턴시 상한과 동시 만족) | P15a: run_bench / P15b: Playwright (e2e/perf.e2e.mjs) |
 
-- P1~P8, P12는 `run_bench.py`가 출력: 각 지표 `mean/p50/p95/max` + 임계 비교 + `PASS/FAIL`, 전체 FAIL이면 exit 1.
-- P9~P11, P13, P14는 e2e (`e2e/run_all.sh` 내 perf 케이스)가 측정.
-- **Paced/unpaced 분리 (확정)**: 1×/2×/4× 재생(틱=250ms, 틱당 seq +1/+2/+4 — SPEC §7.2)은 UX 페이스이며 처리량 게이트와 무관하다(1×는 정의상 ~4 seq/s 출력). P12/P14는 페이스 대기 없이 측정된 순수 처리력만 판정.
+- P1~P8, P12, P15a는 `run_bench.py`가 출력: 각 지표 `mean/p50/p95/max`(P15a는 반복별 rate 포함) + 임계 비교 + `PASS/FAIL`, 전체 FAIL이면 exit 1.
+- P9~P11, P13, P14, P15b는 e2e (`e2e/run_all.sh` 내 perf 케이스)가 측정.
+- **Paced/unpaced 분리 (확정)**: 1×/2×/4× 재생(틱=250ms, 틱당 seq +1/+2/+4 — SPEC §7.2)은 UX 페이스이며 처리량 게이트와 무관하다(1×는 정의상 ~4 seq/s 출력). P12/P14는 페이스 대기 없는 레이턴시 상한, P15는 페이스 대기 없는 처리량 하한(≥60 events/s)으로 독립 판정.
 - **초과 시 동작**: exit 1 + `benchmarks/results-<dataset>.json` 기록. T4(SPEC §21)의 완화(lazy detail)를 구현하되 여전히 초과하면 Nari 재심의 (스펙 변경 커밋) — 구현자의 일방적 임계 변경 금지.
 
 ## 3. 정확 명령 (재현)
