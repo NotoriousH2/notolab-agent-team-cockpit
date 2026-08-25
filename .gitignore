@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# JS
+node_modules/
+coverage/
+
+# Build/runtime
+*.db
+*.sqlite*
+perf-results/
+browser-evidence/
+.env
+
+# Editors/OS
+.DS_Store
+.vscode/
+.idea/
