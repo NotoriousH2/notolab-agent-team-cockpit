@@ -378,6 +378,59 @@
   padding: 12px;
 }
 
+.tk-evidence-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tk-artifact-acceptance {
+  padding: 10px 12px;
+  border: 2px solid var(--tk-warn);
+  border-radius: var(--tk-radius-sm);
+  font-weight: 800;
+}
+
+.tk-artifact-accepted {
+  border-color: var(--tk-ok);
+  color: var(--tk-ok);
+  background: color-mix(in srgb, var(--tk-ok) 10%, transparent);
+}
+
+.tk-artifact-pending {
+  border-color: var(--tk-warn);
+  color: var(--tk-warn);
+  background: color-mix(in srgb, var(--tk-warn) 10%, transparent);
+}
+
+.tk-evidence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tk-evidence-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--tk-border-soft);
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-evidence-detail {
+  overflow-wrap: anywhere;
+}
+
+.tk-evidence-verified {
+  color: var(--tk-text-faint);
+  font-size: 11px;
+}
+
 /* evidence levels L0-L5 */
 .tk-evidence-panel .tk-badge:nth-child(1) {
   border-color: var(--tk-text-faint);

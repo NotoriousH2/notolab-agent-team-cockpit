@@ -202,45 +202,44 @@
 
   function EvidencePanel(props) {
     var evidence = props.evidence;
+    var items = evidence ? (evidence.items || []) : [];
+    var acceptance = evidence ? (evidence.acceptance || { l5: false, missing: [] }) : null;
     return h("div", {
       className: "tk-evidence-panel",
       "data-testid": "evidence-panel",
       role: "region",
       "aria-label": "증거 패널"
     },
-      h("h3", null, "증거"),
+      h("h3", null, "증거 및 수락"),
       !evidence
         ? h("p", { className: "tk-empty-hint" }, "선택된 작업이 없습니다")
-        : (evidence.attachments || []).length === 0 && (evidence.comments || []).length === 0
-          ? h("p", { className: "tk-empty-hint" }, "증거가 없습니다")
-          : h("div", null,
-              (evidence.attachments || []).length > 0
-                ? h("section", null,
-                    h("h4", null, "첨부 파일"),
-                    h("ul", null,
-                      (evidence.attachments || []).map(function (att, i) {
-                        return h("li", { key: i },
-                          h("span", null, safeText(att.filename || att.name)),
-                          h("span", { className: "tk-att-size" }, safeText(att.size))
-                        );
-                      })
-                    )
-                  )
-                : null,
-              (evidence.comments || []).length > 0
-                ? h("section", null,
-                    h("h4", null, "댓글"),
-                    h("ul", null,
-                      (evidence.comments || []).map(function (c, i) {
-                        return h("li", { key: i },
-                          h("span", { className: "tk-feed-time" }, formatTime(c.created_at)),
-                          h("span", null, safeText(c.body || c.text))
-                        );
-                      })
-                    )
-                  )
-                : null
-            )
+        : h("div", { className: "tk-evidence-content" },
+            h("div", {
+              className: "tk-artifact-acceptance " + (acceptance.l5 ? "tk-artifact-accepted" : "tk-artifact-pending"),
+              "data-testid": "artifact-acceptance",
+              "data-accepted": acceptance.l5 ? "true" : "false",
+              role: "status"
+            },
+              acceptance.l5
+                ? "Artifact acceptance: 수락됨 (L5)"
+                : "Artifact acceptance: 미수락" + ((acceptance.missing || []).length ? " — 누락: " + acceptance.missing.join(", ") : "")
+            ),
+            items.length === 0
+              ? h("p", { className: "tk-empty-hint" }, "연결된 증거 항목이 없습니다")
+              : h("ul", { className: "tk-evidence-list" },
+                  items.map(function (item, i) {
+                    return h("li", {
+                      key: safeText((item.ref && (item.ref.run_id || item.ref.comment_id)) || i),
+                      className: "tk-evidence-item tk-evidence-tier-" + safeText(item.tier),
+                      "data-testid": "evidence-item"
+                    },
+                      h("span", { className: "tk-badge" }, safeText(item.label_ko || ("L" + item.tier))),
+                      h("span", { className: "tk-evidence-detail" }, safeText(item.detail_ko)),
+                      h("span", { className: "tk-evidence-verified" }, item.verified ? "검증됨" : "미검증")
+                    );
+                  })
+                )
+          )
     );
   }
 
