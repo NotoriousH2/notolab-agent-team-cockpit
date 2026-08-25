@@ -162,7 +162,7 @@ def _now() -> int:
     return int(time.time())
 
 
-def _valid_ts(v: Any) -> Optional[int]:
+def _valid_ts(v: Any, now: Optional[int] = None) -> Optional[int]:
     """Time fields: negative or >1 day in the future degrade to None.
 
     0 is a valid epoch timestamp (kept, not falsy-coerced).
@@ -173,7 +173,7 @@ def _valid_ts(v: Any) -> Optional[int]:
         iv = int(v)
     except (TypeError, ValueError):
         return None
-    if iv < 0 or iv > _now() + 86400:
+    if iv < 0 or iv > (now if now is not None else _now()) + 86400:
         return None
     return iv
 
@@ -204,8 +204,13 @@ def scrub_text(s: Any, limit: int = 500) -> Optional[str]:
         return None
     if not isinstance(s, str):
         s = str(s)
-    s = CONTROL_RE.sub(" ", s)
-    s = SECRET_VALUE_RE.sub(lambda m: m.group(1) + ": <masked>", s)
+    if not s.isprintable():
+        s = CONTROL_RE.sub(" ", s)
+    if ":" in s or "=" in s:
+        lower = s.lower()
+        if ("bearer" in lower or "token" in lower or "secret" in lower
+                or "api_key" in lower or "api-key" in lower or "password" in lower):
+            s = SECRET_VALUE_RE.sub(lambda m: m.group(1) + ": <masked>", s)
     if len(s) > limit:
         s = s[:limit] + "…"
     return s
@@ -217,8 +222,14 @@ def scrub_field(s: Any, limit: int = 500) -> Optional[str]:
         return None
     if not isinstance(s, str):
         s = str(s)
-    s = CONTROL_RE.sub(" ", s)
-    return SECRET_VALUE_RE.sub(lambda m: m.group(1) + ": <masked>", s)
+    if not s.isprintable():
+        s = CONTROL_RE.sub(" ", s)
+    if ":" in s or "=" in s:
+        lower = s.lower()
+        if ("bearer" in lower or "token" in lower or "secret" in lower
+                or "api_key" in lower or "api-key" in lower or "password" in lower):
+            s = SECRET_VALUE_RE.sub(lambda m: m.group(1) + ": <masked>", s)
+    return s
 
 
 def mask_secrets(obj: Any) -> Any:
@@ -378,6 +389,10 @@ def _board_snapshot(slug: str, include_archived: bool) -> dict:
             a = t.get("assignee") or "unknown"
             assignees[a] = assignees.get(a, 0) + 1
 
+        event_cursor = conn.execute(
+            "SELECT COALESCE(MAX(id), 0) FROM task_events"
+        ).fetchone()[0]
+
         columns = []
         for name, label_ko in COLUMN_ORDER:
             if name == "archived" and not include_archived:
@@ -428,6 +443,7 @@ def _board_snapshot(slug: str, include_archived: bool) -> dict:
         return {
             "board": slug,
             "generated_at": _now(),
+            "event_cursor": event_cursor,
             "columns": columns,
             "tasks": out_tasks,
             "runs": runs,
@@ -831,6 +847,9 @@ def build_conversation(
     Inputs are raw kernel rows (dicts). Output: ConversationEvent[] with
     fixed key order. No wall-clock, no I/O.
     """
+    # Capture wall-clock once so all timestamp validation within one mapping
+    # call is consistent and avoids tens of thousands of time.time() calls.
+    mapping_now = _now()
     # Pre-compute L2 predicate inputs per task
     claimed_by_task: dict[str, list[dict]] = {}
     for e in events:
@@ -852,12 +871,16 @@ def build_conversation(
             continue  # §4-2a: comment rows are the sole source
         if kind in RUN_OUTCOME_KINDS and e.get("run_id") in runs_by_id:
             continue  # §4-2b: run rows are the sole source for run ends
-        ts = _valid_ts(e.get("created_at"))
+        ts = _valid_ts(e.get("created_at"), mapping_now)
         if ts is None:
             continue
         task = tasks.get(e.get("task_id"), {})
-        payload = _json_parse(e.get("payload"))
-        payload = payload if isinstance(payload, dict) else {}
+        raw_payload = e.get("payload")
+        if raw_payload is None:
+            payload = {}
+        else:
+            payload = _json_parse(raw_payload)
+            payload = payload if isinstance(payload, dict) else {}
         speaker = payload.get("profile") or task.get("assignee") or "system"
         cand = {
             "ts": ts,
@@ -873,7 +896,7 @@ def build_conversation(
         candidates.append(cand)
 
     for c in comments:
-        ts = _valid_ts(c.get("created_at"))
+        ts = _valid_ts(c.get("created_at"), mapping_now)
         if ts is None:
             continue
         task = tasks.get(c.get("task_id"), {})
@@ -894,9 +917,9 @@ def build_conversation(
         })
 
     for r in runs:
-        ts = _valid_ts(r.get("ended_at"))
+        ts = _valid_ts(r.get("ended_at"), mapping_now)
         if ts is None:
-            ts = _valid_ts(r.get("started_at"))
+            ts = _valid_ts(r.get("started_at"), mapping_now)
         if ts is None:
             continue
         task = tasks.get(r.get("task_id"), {})
@@ -927,6 +950,23 @@ def build_conversation(
 
     out: list[dict] = []
     for seq, c in enumerate(candidates):
+        if c["kind"] == "heartbeat":
+            speaker = c["speaker"]
+            out.append({
+                "seq": seq,
+                "ts": c["ts"],
+                "task_id": c["task_id"],
+                "tier": 1,
+                "speaker": speaker,
+                "speaker_label_ko": PROFILE_LABELS.get(speaker, "시스템"),
+                "kind": "heartbeat",
+                "title_ko": "하트비트",
+                "body_ko": (scrub_text(c["payload"].get("note"), 500)
+                            if c["payload"].get("note") is not None else "진행중"),
+                "badge_ko": TIER_LABELS[1],
+                "refs": c["refs"],
+            })
+            continue
         ev = _candidate_to_event(seq, c)
         if ev is not None:
             out.append(ev)
@@ -952,7 +992,8 @@ def _candidate_to_event(seq: int, c: dict) -> Optional[dict]:
         title = f"워커 스폰 (pid {c['payload'].get('pid') or '—'})"
     elif kind == "heartbeat":
         title = "하트비트"
-        body = scrub_text(c["payload"].get("note"), 500) or "진행중"
+        note = c["payload"].get("note")
+        body = scrub_text(note, 500) if note is not None else "진행중"
     elif kind in ("plan", "decision", "update", "handoff"):
         label = {"plan": "[PLAN]", "decision": "[DECISION]",
                  "update": "[UPDATE]", "handoff": "[HANDOFF]"}[kind]
@@ -1021,7 +1062,7 @@ def _candidate_to_event(seq: int, c: dict) -> Optional[dict]:
         "task_id": c.get("task_id"),
         "tier": tier,
         "speaker": speaker,
-        "speaker_label_ko": _speaker_label(speaker),
+        "speaker_label_ko": PROFILE_LABELS.get(speaker, "시스템"),
         "kind": kind,
         "title_ko": title,
         "body_ko": body,

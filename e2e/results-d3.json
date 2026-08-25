@@ -1,0 +1,80 @@
+{
+  "environment": {
+    "browser": "chromium",
+    "loopback": true
+  },
+  "metrics": {
+    "P9": {
+      "value": 342.8616589999999,
+      "threshold": 2000,
+      "unit": "ms",
+      "pass": true
+    },
+    "P10": {
+      "value": 953.7521430000002,
+      "threshold": 5000,
+      "unit": "ms",
+      "pass": true
+    },
+    "P11": {
+      "value": 161.50496900000053,
+      "threshold": 3000,
+      "unit": "ms",
+      "pass": true
+    },
+    "P13": {
+      "value": 27,
+      "threshold": 200,
+      "unit": "rows",
+      "pass": true,
+      "before_rows": 26
+    },
+    "hostile_markup_inert": {
+      "pass": true,
+      "sentinel_visible": true,
+      "img_nodes": 0
+    },
+    "mobile_390": {
+      "pass": true,
+      "horizontal_overflow": false
+    },
+    "P14": {
+      "raw_samples_ms": [
+        1798.9298590000017,
+        1795.0980600000003,
+        1795.943197999999,
+        1795.4465770000006,
+        1795.673452000001
+      ],
+      "p95_ms": 1798.3325268000012,
+      "threshold_ms": 3000,
+      "pass": true
+    },
+    "P15b": {
+      "n_out": 49600,
+      "rates_events_s": [
+        27571.94770649474,
+        27630.802520058427,
+        27617.799970085704,
+        27625.439060891636,
+        27621.948714982715
+      ],
+      "min_rate": 27571.94770649474,
+      "threshold": 60,
+      "pass": true
+    },
+    "paced_1x": {
+      "before": 0,
+      "after": 4,
+      "rate_events_s": 3.6363636363636362,
+      "target": 4,
+      "pass": true
+    },
+    "browser_errors": {
+      "count": 0,
+      "pass": true
+    }
+  },
+  "errors": [],
+  "overall": "PASS"
+}

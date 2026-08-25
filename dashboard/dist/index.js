@@ -82,19 +82,20 @@
   }
 
   function BoardColumns(props) {
-    var board = props.board;
+    var board = props.board || {};
     var columns = board.columns || [];
+    var taskMap = board.tasks || {};
     return h("div", { className: "tk-board-columns", role: "list", "aria-label": "보드 열" },
       columns.map(function (col) {
-        var tasks = col.tasks || [];
+        var tasks = col.tasks || (col.task_ids || []).map(function (id) { return taskMap[id]; }).filter(Boolean);
         return h("section", {
-          key: safeText(col.id || col.status),
+          key: safeText(col.id || col.name || col.status),
           className: "tk-board-column",
           role: "listitem",
-          "aria-label": "열: " + safeText(col.title || col.status)
+          "aria-label": "열: " + safeText(col.title || col.label_ko || col.name || col.status)
         },
           h("header", { className: "tk-board-column-header" },
-            h("h3", null, safeText(col.title || col.status)),
+            h("h3", null, safeText(col.title || col.label_ko || col.name || col.status)),
             h("span", { className: "tk-board-column-count" }, String(tasks.length))
           ),
           h("div", { className: "tk-board-column-tasks" },
@@ -115,8 +116,14 @@
   }
 
   function ProfileLanes(props) {
-    var board = props.board;
-    var lanes = board.lanes || [];
+    var board = props.board || {};
+    var taskValues = Object.keys(board.tasks || {}).map(function (id) { return board.tasks[id]; });
+    var lanes = board.lanes || (board.assignees || []).map(function (entry) {
+      return {
+        profile: entry.profile,
+        tasks: taskValues.filter(function (task) { return task.assignee === entry.profile; })
+      };
+    });
     return h("div", { className: "tk-profile-panes", role: "list", "aria-label": "프로파일 레인" },
       lanes.length === 0
         ? h("p", { className: "tk-empty-hint" }, "프로파일 레인이 없습니다")
@@ -170,6 +177,7 @@
               return h("div", {
                 key: safeText(msg.id || idx),
                 className: "tk-feed-row",
+                "data-testid": "conversation-row",
                 style: {
                   position: "absolute",
                   top: idx * ROW_HEIGHT,
@@ -184,8 +192,8 @@
                 }
               },
                 h("span", { className: "tk-feed-time" }, formatTime(msg.created_at || msg.ts)),
-                h("span", { className: "tk-feed-author" }, safeText(msg.author || msg.profile || "system")),
-                h("span", { className: "tk-feed-body" }, safeText(msg.body || msg.text || msg.message))
+                h("span", { className: "tk-feed-author" }, safeText(msg.speaker_label_ko || msg.speaker || msg.author || msg.profile || "system")),
+                h("span", { className: "tk-feed-body" }, safeText(msg.body_ko || msg.title_ko || msg.body || msg.text || msg.message))
               );
             })
           )
@@ -332,7 +340,12 @@
         if (cancelled) return;
         var list = Array.isArray(res) ? res : (res.boards || []);
         setBoards(list);
-        if (list.length > 0 && !boardId) setBoardId(list[0].id || list[0].slug || "");
+        if (list.length > 0 && !boardId) {
+          var active = Array.isArray(res) ? null : res.active;
+          var selected = list.find(function (b) { return b.active || b.slug === active || b.id === active; });
+          selected = selected || list[0];
+          setBoardId(selected.id || selected.slug || "");
+        }
         setBoardsLoading(false);
       }).catch(function (err) {
         if (cancelled) return;
@@ -370,22 +383,24 @@
       var cancelled = false;
       setTaskDetailLoading(true);
       setTaskDetailError(null);
-      fetchJSON(API_BASE + "/task?board=" + encodeURIComponent(boardId) + "&task=" + encodeURIComponent(selectedTaskId))
-        .then(function (res) {
-          if (cancelled) return;
-          setTaskDetail(res);
-          setTaskDetailLoading(false);
-          return fetchJSON(API_BASE + "/evidence?board=" + encodeURIComponent(boardId) + "&task=" + encodeURIComponent(selectedTaskId));
-        })
-        .then(function (res) {
-          if (cancelled) return;
-          setEvidence(res);
-        })
-        .catch(function (err) {
-          if (cancelled) return;
-          setTaskDetailError(err);
-          setTaskDetailLoading(false);
-        });
+      var taskPath = API_BASE + "/tasks/" + encodeURIComponent(selectedTaskId);
+      var boardQuery = "?board=" + encodeURIComponent(boardId);
+      Promise.all([
+        fetchJSON(taskPath + boardQuery),
+        fetchJSON(taskPath + "/conversation" + boardQuery + "&limit=200"),
+        fetchJSON(API_BASE + "/evidence/" + encodeURIComponent(selectedTaskId) + boardQuery)
+      ]).then(function (responses) {
+        if (cancelled) return;
+        var detail = responses[0] || {};
+        var conversation = responses[1] || {};
+        setTaskDetail(Object.assign({}, detail, { conversation: conversation.events || [] }));
+        setEvidence(responses[2]);
+        setTaskDetailLoading(false);
+      }).catch(function (err) {
+        if (cancelled) return;
+        setTaskDetailError(err);
+        setTaskDetailLoading(false);
+      });
       return function () { cancelled = true; };
     }, [selectedTaskId, boardId]);
 
@@ -454,31 +469,46 @@
 
     // Live WebSocket
     useEffect(function () {
-      if (mode !== "live" || !boardId) return;
-      var ws = new WebSocket(buildWsUrl(API_BASE + "/events", { board: boardId, since: 0 }));
-      wsRef.current = ws;
-      ws.onmessage = function (ev) {
-        try {
-          var msg = JSON.parse(ev.data);
-          if (msg.type === "board_update" || msg.type === "task_update" || msg.type === "event") {
-            fetchJSON(API_BASE + "/board?board=" + encodeURIComponent(boardId)).then(function (res) {
-              setBoard(res);
-            }).catch(function () {});
-          }
-        } catch (e) {}
-      };
-      ws.onerror = function () {};
-      ws.onclose = function () {};
+      if (mode !== "live" || !boardId || !board || board.board !== boardId) return;
+      var cancelled = false;
+      var ws = null;
+      buildWsUrl(API_BASE + "/events", { board: boardId, since: String(board.event_cursor || 0) }).then(function (url) {
+        if (cancelled) return;
+        ws = new WebSocket(url);
+        wsRef.current = ws;
+        ws.onmessage = function (ev) {
+          try {
+            var msg = JSON.parse(ev.data);
+            if (Array.isArray(msg.events) || msg.type === "board_update" || msg.type === "task_update" || msg.type === "event") {
+              fetchJSON(API_BASE + "/board?board=" + encodeURIComponent(boardId)).then(function (res) {
+                setBoard(res);
+              }).catch(function () {});
+              if (selectedTaskId) {
+                var taskPath = API_BASE + "/tasks/" + encodeURIComponent(selectedTaskId);
+                var boardQuery = "?board=" + encodeURIComponent(boardId);
+                fetchJSON(taskPath + "/conversation" + boardQuery + "&limit=200").then(function (res) {
+                  setTaskDetail(function (detail) {
+                    return detail ? Object.assign({}, detail, { conversation: res.events || [] }) : detail;
+                  });
+                }).catch(function () {});
+              }
+            }
+          } catch (e) {}
+        };
+        ws.onerror = function () {};
+        ws.onclose = function () {};
+      }).catch(function () {});
       return function () {
+        cancelled = true;
         if (ws) ws.close();
         wsRef.current = null;
       };
-    }, [mode, boardId]);
+    }, [mode, boardId, board ? board.event_cursor : null, selectedTaskId]);
 
     var boardColumns = board ? (board.columns || []) : [];
     var boardLanes = board ? (board.lanes || []) : [];
     var conversationMessages = taskDetail ? (taskDetail.conversation || taskDetail.messages || []) : [];
-    var replayFrames = replayData ? (replayData.frames || replayData.events || []) : [];
+    var replayFrames = replayData ? (replayData.frames || replayData.expected_conversation || replayData.events || []) : [];
     var replayDuration = replayFrames.length;
     var currentFrame = replayFrames[position] || null;
 
@@ -554,10 +584,10 @@
               h("h2", null, "작업 상세"),
               !selectedTaskId
                 ? h("p", { className: "tk-empty-hint" }, "작업을 선택하세요")
-                : taskDetailLoading
-                  ? h("p", { className: "tk-loading-hint" }, "불러오는 중...")
-                  : taskDetailError
-                    ? h("p", { className: "tk-error-hint" }, "작업을 불러오지 못했습니다: " + safeText(taskDetailError.message || taskDetailError))
+                : taskDetailError
+                  ? h("p", { className: "tk-error-hint" }, "작업을 불러오지 못했습니다: " + safeText(taskDetailError.message || taskDetailError))
+                  : taskDetailLoading || !taskDetail
+                    ? h("p", { className: "tk-loading-hint" }, "불러오는 중...")
                     : h("div", null,
                         h("h3", null, safeText(taskDetail.title)),
                         h("div", { className: "tk-task-detail-meta" },
@@ -607,7 +637,7 @@
                         currentFrame
                           ? h("div", { className: "tk-replay-frame" },
                               h("div", { className: "tk-replay-frame-time" }, formatTime(currentFrame.ts || currentFrame.created_at)),
-                              h("div", { className: "tk-replay-frame-body" }, safeText(currentFrame.body || currentFrame.text || currentFrame.message || JSON.stringify(currentFrame)))
+                              h("div", { className: "tk-replay-frame-body" }, safeText(currentFrame.body_ko || currentFrame.title_ko || currentFrame.body || currentFrame.text || currentFrame.message || JSON.stringify(currentFrame)))
                             )
                           : h("p", { className: "tk-empty-hint" }, "프레임이 없습니다")
                       )
