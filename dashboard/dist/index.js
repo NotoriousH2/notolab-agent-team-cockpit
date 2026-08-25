@@ -479,7 +479,7 @@
         ws.onmessage = function (ev) {
           try {
             var msg = JSON.parse(ev.data);
-            if (Array.isArray(msg.events) || msg.type === "board_update" || msg.type === "task_update" || msg.type === "event") {
+            if ((Array.isArray(msg.events) && msg.events.length > 0) || msg.type === "board_update" || msg.type === "task_update" || msg.type === "event") {
               fetchJSON(API_BASE + "/board?board=" + encodeURIComponent(boardId)).then(function (res) {
                 setBoard(res);
               }).catch(function () {});
@@ -515,6 +515,7 @@
     return h("div", {
       className: "tk-cockpit-root",
       "data-testid": "cockpit-root",
+      "data-mode": mode,
       role: "main",
       "aria-label": "NotoLAB 에이전팀 콕핏"
     },
