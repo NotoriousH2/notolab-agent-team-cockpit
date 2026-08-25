@@ -304,7 +304,13 @@
   }
 
   function CockpitPage() {
-    var [mode, setMode] = useState("live");
+    var [mode, setMode] = useState(function () {
+      try {
+        return window.sessionStorage.getItem("notolab-cockpit-mode") === "replay" ? "replay" : "live";
+      } catch (e) {
+        return "live";
+      }
+    });
     var [boards, setBoards] = useState([]);
     var [boardsLoading, setBoardsLoading] = useState(true);
     var [boardsError, setBoardsError] = useState(null);
@@ -329,6 +335,11 @@
     var [position, setPosition] = useState(0);
     var wsRef = useRef(null);
     var replayTimerRef = useRef(null);
+
+    function selectMode(nextMode) {
+      try { window.sessionStorage.setItem("notolab-cockpit-mode", nextMode); } catch (e) {}
+      setMode(nextMode);
+    }
 
     // Load boards
     useEffect(function () {
@@ -544,7 +555,7 @@
             "aria-label": "라이브 모드",
             "aria-pressed": mode === "live" ? "true" : "false",
             className: "tk-mode-btn" + (mode === "live" ? " mode-btn-active" : ""),
-            onClick: function () { setMode("live"); }
+            onClick: function () { selectMode("live"); }
           }, "라이브"),
           h("button", {
             type: "button",
@@ -552,7 +563,7 @@
             "aria-label": "리플레이 모드",
             "aria-pressed": mode === "replay" ? "true" : "false",
             className: "tk-mode-btn" + (mode === "replay" ? " mode-btn-active" : ""),
-            onClick: function () { setMode("replay"); }
+            onClick: function () { selectMode("replay"); }
           }, "리플레이")
         )
       ),
