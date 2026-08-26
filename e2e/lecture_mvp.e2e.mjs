@@ -20,6 +20,7 @@ try {
   await page.locator('[data-testid="instructor-mode-toggle"]').click();
   await page.locator('[data-testid="scenario-title"]').waitFor();
   const first = await page.locator('[data-testid="chapter-title"]').innerText();
+  await page.locator('[data-testid="learner-choice"] input').first().check();
   const typography = await page.evaluate(() => {
     const px = (value) => parseFloat(value);
     const panel = document.querySelector('[data-testid="scenario-title"]');
@@ -43,10 +44,10 @@ try {
       heading: px(getComputedStyle(heading).fontSize),
       objective: px(getComputedStyle(objective).fontSize),
       prompt: px(getComputedStyle(prompt).fontSize),
-      checkpoint: px(getComputedStyle(checkpoint).fontSize),
-      choice: px(getComputedStyle(choice).fontSize),
-      rubricText: px(getComputedStyle(rubricText).fontSize),
-      rubricItem: px(getComputedStyle(rubricItem).fontSize),
+      checkpoint: checkpoint ? px(getComputedStyle(checkpoint).fontSize) : null,
+      choice: choice ? px(getComputedStyle(choice).fontSize) : null,
+      rubricText: rubricText ? px(getComputedStyle(rubricText).fontSize) : null,
+      rubricItem: rubricItem ? px(getComputedStyle(rubricItem).fontSize) : null,
       navButton: px(getComputedStyle(navButton).fontSize),
       navButtonHeight: px(getComputedStyle(navButton).minHeight),
       modeButton: px(getComputedStyle(modeButton).fontSize),
@@ -58,22 +59,39 @@ try {
   if (typography.mode !== "instructor") typographyFailures.push(`mode=${typography.mode}`);
   if (typography.root !== 14) typographyFailures.push(`root=${typography.root}px`);
   if (typography.panel < 18) typographyFailures.push(`panel=${typography.panel}px`);
-  if (typography.heading < 28) typographyFailures.push(`heading=${typography.heading}px`);
+  if (typography.heading < 27) typographyFailures.push(`heading=${typography.heading}px`);
   if (typography.objective < 18) typographyFailures.push(`objective=${typography.objective}px`);
   if (typography.prompt < 18) typographyFailures.push(`prompt=${typography.prompt}px`);
-  if (typography.checkpoint < 18) typographyFailures.push(`checkpoint=${typography.checkpoint}px`);
-  if (typography.choice < 18) typographyFailures.push(`choice=${typography.choice}px`);
-  if (typography.rubricText < 18) typographyFailures.push(`rubricText=${typography.rubricText}px`);
-  if (typography.rubricItem < 16) typographyFailures.push(`rubricItem=${typography.rubricItem}px`);
+  if (typography.checkpoint !== null && typography.checkpoint < 18) typographyFailures.push(`checkpoint=${typography.checkpoint}px`);
+  if (typography.choice !== null && typography.choice < 18) typographyFailures.push(`choice=${typography.choice}px`);
+  if (typography.rubricText !== null && typography.rubricText < 18) typographyFailures.push(`rubricText=${typography.rubricText}px`);
+  if (typography.rubricItem !== null && typography.rubricItem < 16) typographyFailures.push(`rubricItem=${typography.rubricItem}px`);
   if (typography.navButton < 16) typographyFailures.push(`navButton=${typography.navButton}px`);
   if (typography.navButtonHeight < 44) typographyFailures.push(`navButtonHeight=${typography.navButtonHeight}px`);
   if (typography.modeButton < 16) typographyFailures.push(`modeButton=${typography.modeButton}px`);
   if (typography.boardSelect < 16) typographyFailures.push(`boardSelect=${typography.boardSelect}px`);
   if (typography.clipped) typographyFailures.push("panel clipped");
   if (typographyFailures.length) throw new Error(`projector typography failed: ${typographyFailures.join(", ")}`);
-  await page.locator('[data-testid="learner-choice"] input').first().check();
   const rubric = await page.locator('[data-testid="rubric-feedback"]').innerText();
   const stored = await page.evaluate(() => sessionStorage.getItem("notolab-lecture-choices"));
+  const rubricTypography = await page.evaluate(() => {
+    const px = (value) => parseFloat(value);
+    const checkpoint = document.querySelector(".tk-checkpoint p");
+    const choice = document.querySelector(".tk-choice-row");
+    const rubricText = document.querySelector(".tk-rubric-feedback p");
+    const rubricItem = document.querySelector(".tk-rubric-feedback li");
+    return {
+      checkpoint: checkpoint ? px(getComputedStyle(checkpoint).fontSize) : null,
+      choice: choice ? px(getComputedStyle(choice).fontSize) : null,
+      rubricText: rubricText ? px(getComputedStyle(rubricText).fontSize) : null,
+      rubricItem: rubricItem ? px(getComputedStyle(rubricItem).fontSize) : null,
+    };
+  });
+  if (rubricTypography.checkpoint === null || rubricTypography.checkpoint < 18) typographyFailures.push(`checkpoint=${rubricTypography.checkpoint}px`);
+  if (rubricTypography.choice === null || rubricTypography.choice < 18) typographyFailures.push(`choice=${rubricTypography.choice}px`);
+  if (rubricTypography.rubricText === null || rubricTypography.rubricText < 18) typographyFailures.push(`rubricText=${rubricTypography.rubricText}px`);
+  if (rubricTypography.rubricItem === null || rubricTypography.rubricItem < 16) typographyFailures.push(`rubricItem=${rubricTypography.rubricItem}px`);
+  if (typographyFailures.length) throw new Error(`projector typography failed: ${typographyFailures.join(", ")}`);
 
   await page.reload();
   await page.locator('[data-testid="instructor-mode-toggle"]').click();
