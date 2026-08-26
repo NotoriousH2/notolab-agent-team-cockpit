@@ -20,6 +20,57 @@ try {
   await page.locator('[data-testid="instructor-mode-toggle"]').click();
   await page.locator('[data-testid="scenario-title"]').waitFor();
   const first = await page.locator('[data-testid="chapter-title"]').innerText();
+  const typography = await page.evaluate(() => {
+    const px = (value) => parseFloat(value);
+    const panel = document.querySelector('[data-testid="scenario-title"]');
+    const heading = document.querySelector('[data-testid="chapter-title"]');
+    const objective = document.querySelector('[data-testid="chapter-objective"]');
+    const prompt = document.querySelector(".tk-instructor-prompt p");
+    const checkpoint = document.querySelector(".tk-checkpoint p");
+    const choice = document.querySelector(".tk-choice-row");
+    const rubricText = document.querySelector(".tk-rubric-feedback p");
+    const rubricItem = document.querySelector(".tk-rubric-feedback li");
+    const navButton = document.querySelector('[data-testid="chapter-next"]');
+    const modeButton = document.querySelector('[data-testid="instructor-mode-toggle"]');
+    const boardSelect = document.querySelector(".tk-board-select-label select");
+    const root = document.querySelector('[data-testid="cockpit-root"]');
+    const panelBox = panel.getBoundingClientRect();
+    const rootBox = root.getBoundingClientRect();
+    return {
+      mode: root.getAttribute("data-mode"),
+      root: px(getComputedStyle(root).fontSize),
+      panel: px(getComputedStyle(panel).fontSize),
+      heading: px(getComputedStyle(heading).fontSize),
+      objective: px(getComputedStyle(objective).fontSize),
+      prompt: px(getComputedStyle(prompt).fontSize),
+      checkpoint: px(getComputedStyle(checkpoint).fontSize),
+      choice: px(getComputedStyle(choice).fontSize),
+      rubricText: px(getComputedStyle(rubricText).fontSize),
+      rubricItem: px(getComputedStyle(rubricItem).fontSize),
+      navButton: px(getComputedStyle(navButton).fontSize),
+      navButtonHeight: px(getComputedStyle(navButton).minHeight),
+      modeButton: px(getComputedStyle(modeButton).fontSize),
+      boardSelect: px(getComputedStyle(boardSelect).fontSize),
+      clipped: panelBox.right > rootBox.right || panelBox.bottom > rootBox.bottom,
+    };
+  });
+  const typographyFailures = [];
+  if (typography.mode !== "instructor") typographyFailures.push(`mode=${typography.mode}`);
+  if (typography.root !== 14) typographyFailures.push(`root=${typography.root}px`);
+  if (typography.panel < 18) typographyFailures.push(`panel=${typography.panel}px`);
+  if (typography.heading < 28) typographyFailures.push(`heading=${typography.heading}px`);
+  if (typography.objective < 18) typographyFailures.push(`objective=${typography.objective}px`);
+  if (typography.prompt < 18) typographyFailures.push(`prompt=${typography.prompt}px`);
+  if (typography.checkpoint < 18) typographyFailures.push(`checkpoint=${typography.checkpoint}px`);
+  if (typography.choice < 18) typographyFailures.push(`choice=${typography.choice}px`);
+  if (typography.rubricText < 18) typographyFailures.push(`rubricText=${typography.rubricText}px`);
+  if (typography.rubricItem < 16) typographyFailures.push(`rubricItem=${typography.rubricItem}px`);
+  if (typography.navButton < 16) typographyFailures.push(`navButton=${typography.navButton}px`);
+  if (typography.navButtonHeight < 44) typographyFailures.push(`navButtonHeight=${typography.navButtonHeight}px`);
+  if (typography.modeButton < 16) typographyFailures.push(`modeButton=${typography.modeButton}px`);
+  if (typography.boardSelect < 16) typographyFailures.push(`boardSelect=${typography.boardSelect}px`);
+  if (typography.clipped) typographyFailures.push("panel clipped");
+  if (typographyFailures.length) throw new Error(`projector typography failed: ${typographyFailures.join(", ")}`);
   await page.locator('[data-testid="learner-choice"] input').first().check();
   const rubric = await page.locator('[data-testid="rubric-feedback"]').innerText();
   const stored = await page.evaluate(() => sessionStorage.getItem("notolab-lecture-choices"));
@@ -59,6 +110,7 @@ try {
 
   console.log(JSON.stringify({
     chapters: `${first} -> ${last}`,
+    projector_typography: typography,
     rubric_score: "8/10",
     session_storage: true,
     reload_persisted: true,

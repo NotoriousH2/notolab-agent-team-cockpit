@@ -765,6 +765,43 @@
   flex-direction: column;
   gap: 14px;
   padding: 18px;
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+.tk-cockpit-root[data-mode="instructor"] .tk-cockpit-header {
+  padding: 12px 16px;
+}
+
+.tk-cockpit-root[data-mode="instructor"] .tk-cockpit-header h1 {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.tk-cockpit-root[data-mode="instructor"] .tk-mode-btn {
+  min-height: 44px;
+  padding: 9px 16px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.tk-cockpit-root[data-mode="instructor"] .tk-board-select-label select {
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.tk-instructor-panel h2 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+.tk-instructor-panel h3 {
+  margin: 0;
+  font-size: 27px;
+  line-height: 1.25;
+  font-weight: 800;
 }
 
 .tk-instructor-heading {
@@ -808,13 +845,37 @@
 
 .tk-chapter-progress {
   color: var(--tk-purple);
+  font-size: 16px;
   font-weight: 800;
 }
 
 .tk-chapter-objective {
   margin: 0;
   color: var(--tk-text-muted);
-  font-size: 15px;
+  font-size: 19px;
+}
+
+.tk-instructor-prompt p,
+.tk-checkpoint p,
+.tk-instructor-note,
+.tk-choice-row {
+  font-size: 18px;
+}
+
+.tk-rubric-feedback p {
+  font-size: 18px;
+}
+
+.tk-rubric-feedback li {
+  font-size: 16px;
+}
+
+.tk-note-controls button,
+.tk-chapter-nav button {
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .tk-instructor-prompt,
@@ -913,6 +974,46 @@
   .tk-scenario-select-label {
     min-width: 0;
     width: 100%;
+  }
+
+  .tk-instructor-panel {
+    padding: 10px;
+    font-size: 16px;
+  }
+
+  .tk-cockpit-root[data-mode="instructor"] .tk-cockpit-header h1 {
+    font-size: 18px;
+  }
+
+  .tk-cockpit-root[data-mode="instructor"] .tk-mode-btn {
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .tk-cockpit-root[data-mode="instructor"] .tk-board-select-label select {
+    min-height: 40px;
+    font-size: 14px;
+  }
+
+  .tk-instructor-panel h2 {
+    font-size: 24px;
+  }
+
+  .tk-instructor-panel h3 {
+    font-size: 21px;
+  }
+
+  .tk-chapter-objective,
+  .tk-instructor-prompt p,
+  .tk-checkpoint p,
+  .tk-instructor-note,
+  .tk-choice-row,
+  .tk-rubric-feedback p {
+    font-size: 16px;
+  }
+
+  .tk-rubric-feedback ul {
+    grid-template-columns: 1fr;
   }
 
   .tk-cockpit-controls,
