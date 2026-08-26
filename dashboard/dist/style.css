@@ -851,6 +851,50 @@
   font-weight: 700;
 }
 
+.tk-learner-choices {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-learner-choices legend {
+  padding: 0 6px;
+  color: var(--tk-text-muted);
+  font-weight: 700;
+}
+
+.tk-choice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px;
+  border-radius: var(--tk-radius-sm);
+  background: var(--tk-bg-inset);
+  cursor: pointer;
+}
+
+.tk-choice-row input {
+  margin-top: 3px;
+}
+
+.tk-rubric-feedback {
+  padding: 12px;
+  border: 1px solid var(--tk-purple);
+  border-radius: var(--tk-radius-sm);
+  background: color-mix(in srgb, var(--tk-purple) 10%, var(--tk-bg-raised));
+}
+
+.tk-rubric-feedback ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+
 /* ---------- responsive: 390px no page overflow ---------- */
 @media (max-width: 390px) {
   .tk-cockpit-root {

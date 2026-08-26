@@ -243,6 +243,45 @@
     );
   }
 
+  function selectedChoiceFor(checkpoint, choices) {
+    if (!checkpoint) return null;
+    var selectedId = (choices || {})[checkpoint.id];
+    return (checkpoint.choices || []).find(function (choice) { return choice.choice_id === selectedId; }) || null;
+  }
+
+  function buildLectureReport(pack, choices) {
+    var lines = [
+      "# " + safeText(pack.metadata.title) + " — 강의 Debrief",
+      "",
+      "## Scenario",
+      "- ID: " + safeText(pack.metadata.id),
+      "- Duration: " + safeText(pack.metadata.duration_minutes) + "분",
+      "",
+      "## Chapters"
+    ];
+    (pack.chapters || []).forEach(function (chapter) {
+      lines.push("- " + safeText(chapter.id) + ": " + safeText(chapter.title) + " (" + safeText(chapter.duration_minutes) + "분)");
+    });
+    lines.push("", "## Choices");
+    var total = 0;
+    var count = 0;
+    (pack.checkpoints || []).forEach(function (checkpoint) {
+      var choice = selectedChoiceFor(checkpoint, choices);
+      if (!choice) return;
+      var score = Object.keys(choice.rubric || {}).reduce(function (sum, key) { return sum + Number(choice.rubric[key] || 0); }, 0);
+      total += score; count += 1;
+      lines.push("- " + safeText(checkpoint.id) + ": " + safeText(choice.text) + " — " + String(score) + "/10");
+      lines.push("  - " + safeText(choice.explanation));
+    });
+    if (!count) lines.push("- 선택 없음");
+    lines.push("", "## Evidence Expectations");
+    (pack.chapters || []).forEach(function (chapter) {
+      (chapter.evidence_expectations || []).forEach(function (item) { lines.push("- [" + safeText(chapter.id) + "] " + safeText(item)); });
+    });
+    lines.push("", "## Rubric", "- Selected checkpoints: " + String(count), "- Total: " + String(total) + "/" + String(count * 10));
+    return lines.join("\n") + "\n";
+  }
+
   function InstructorPanel(props) {
     var scenarios = props.scenarios || [];
     var pack = props.pack;
@@ -251,6 +290,9 @@
     var chapter = chapters[chapterIndex] || null;
     var checkpoints = pack ? (pack.checkpoints || []) : [];
     var checkpoint = chapter ? checkpoints.find(function (cp) { return (chapter.checkpoints || []).indexOf(cp.id) >= 0; }) : null;
+    var selectedChoice = selectedChoiceFor(checkpoint, props.learnerChoices);
+    var rubricDimensions = pack && pack.rubric ? (pack.rubric.dimensions || []) : [];
+    var selectedScore = selectedChoice ? Object.keys(selectedChoice.rubric || {}).reduce(function (sum, key) { return sum + Number(selectedChoice.rubric[key] || 0); }, 0) : 0;
     var taskMap = (props.board || {}).tasks || {};
     var missing = chapter ? (chapter.task_refs || []).filter(function (ref) { return ref.kind === "live" && !taskMap[ref.ref]; }) : [];
     return h("section", { className: "tk-panel tk-instructor-panel", role: "region", "aria-label": "Instructor Mode" },
@@ -270,12 +312,30 @@
         h("p", { className: "tk-chapter-objective", "data-testid": "chapter-objective" }, safeText(chapter.objective)),
         h("div", { className: "tk-instructor-prompt" }, h("strong", null, "강사 진행"), h("p", null, safeText(chapter.instructor_prompt))),
         checkpoint ? h("div", { className: "tk-checkpoint", "data-testid": "chapter-question" }, h("strong", null, "Checkpoint"), h("p", null, safeText(checkpoint.prompt))) : null,
+        checkpoint ? h("fieldset", { className: "tk-learner-choices", "data-testid": "learner-choice" },
+          h("legend", null, "학습자 개입 리허설 — 브라우저에만 저장"),
+          (checkpoint.choices || []).map(function (choice) {
+            return h("label", { className: "tk-choice-row", key: safeText(choice.choice_id) },
+              h("input", { type: "radio", name: safeText(checkpoint.id), value: safeText(choice.choice_id), checked: !!selectedChoice && selectedChoice.choice_id === choice.choice_id,
+                onChange: function () { props.onChoose(checkpoint.id, choice.choice_id); } }),
+              h("span", null, safeText(choice.text))
+            );
+          })
+        ) : null,
+        selectedChoice ? h("div", { className: "tk-rubric-feedback", "data-testid": "rubric-feedback", role: "status" },
+          h("strong", null, "Rubric " + String(selectedScore) + "/10"),
+          h("p", null, safeText(selectedChoice.explanation)),
+          h("ul", null, rubricDimensions.map(function (dimension) {
+            return h("li", { key: safeText(dimension.id) }, safeText(dimension.label_ko) + ": " + String((selectedChoice.rubric || {})[dimension.id] || 0) + "/2");
+          }))
+        ) : null,
         missing.length ? h("p", { className: "tk-warning-hint", "data-testid": "lecture-warning", role: "status" }, "참조를 찾지 못했습니다: " + missing.map(function (r) { return safeText(r.ref); }).join(", ")) : null,
         h("div", { className: "tk-note-controls" },
           h("button", { type: "button", "data-testid": "instructor-note-toggle", "aria-expanded": props.noteRevealed ? "true" : "false", onClick: props.onToggleNote }, props.noteRevealed ? "강사 노트 숨기기" : "강사 노트 공개"),
           props.noteRevealed ? h("p", { className: "tk-instructor-note", "data-testid": "instructor-note", role: "status" }, safeText(chapter.instructor_note)) : null),
         h("div", { className: "tk-chapter-nav" },
           h("button", { type: "button", "data-testid": "chapter-prev", disabled: chapterIndex <= 0, onClick: props.onPrev }, "이전"),
+          h("button", { type: "button", "data-testid": "lecture-report-export", onClick: props.onExport }, "Markdown 리포트 내보내기"),
           h("button", { type: "button", "data-testid": "chapter-next", disabled: chapterIndex >= chapters.length - 1, onClick: props.onNext }, "다음"))
       ) : (!props.loading ? h("p", { className: "tk-empty-hint" }, "시나리오를 선택하세요") : null)
     );
@@ -379,6 +439,10 @@
     var [scenarioError, setScenarioError] = useState(null);
     var [chapterIndex, setChapterIndex] = useState(0);
     var [noteRevealed, setNoteRevealed] = useState(false);
+    var [learnerChoices, setLearnerChoices] = useState(function () {
+      try { return JSON.parse(window.sessionStorage.getItem("notolab-lecture-choices") || "{}"); }
+      catch (e) { return {}; }
+    });
     var wsRef = useRef(null);
     var replayTimerRef = useRef(null);
 
@@ -653,8 +717,25 @@
         ? h(InstructorPanel, {
             scenarios: scenarios, scenarioId: scenarioId, pack: scenarioPack,
             loading: scenarioLoading, error: scenarioError, board: board,
-            chapterIndex: chapterIndex, noteRevealed: noteRevealed,
+            chapterIndex: chapterIndex, noteRevealed: noteRevealed, learnerChoices: learnerChoices,
             onSelectScenario: setScenarioId,
+            onChoose: function (checkpointId, choiceId) {
+              setLearnerChoices(function (current) {
+                var next = Object.assign({}, current); next[checkpointId] = choiceId;
+                try { window.sessionStorage.setItem("notolab-lecture-choices", JSON.stringify(next)); } catch (e) {}
+                return next;
+              });
+            },
+            onExport: function () {
+              if (!scenarioPack) return;
+              var report = buildLectureReport(scenarioPack, learnerChoices);
+              var blob = new Blob([report], { type: "text/markdown;charset=utf-8" });
+              var url = URL.createObjectURL(blob);
+              var link = document.createElement("a");
+              link.href = url; link.download = safeText(scenarioPack.metadata.id) + "-debrief.md";
+              document.body.appendChild(link); link.click(); link.remove();
+              setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+            },
             onToggleNote: function () { setNoteRevealed(function (v) { return !v; }); },
             onPrev: function () { setChapterIndex(function (i) { return Math.max(0, i - 1); }); setNoteRevealed(false); },
             onNext: function () { setChapterIndex(function (i) { return Math.min((scenarioPack && scenarioPack.chapters ? scenarioPack.chapters.length : 1) - 1, i + 1); }); setNoteRevealed(false); }
