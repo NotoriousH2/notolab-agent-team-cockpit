@@ -29,6 +29,9 @@ Hermes Kanban 보드를 **읽기 전용**으로 보며, 태스크·댓글·실�
 - **Live 뷰**: 보드/태스크/댓글/실행/증거를 FastAPI read-only API +
   WebSocket으로 실시간 갱신 (Korean UI, `dashboard/dist/index.js`)
 - **Replay 뷰**: 결정적 이벤트 코퍼스를 1× paced 재생과 unpaced 렌더로 재생
+- **Instructor Mode**: 75분 canonical scenario의 8개 chapter, 강사 prompt, checkpoint, hidden note를 단계별 진행
+- **Learner rehearsal**: browser `sessionStorage`에만 개입 선택을 저장하고 deterministic 5차원 rubric을 표시; Kanban은 변경하지 않음
+- **강의 리포트**: scenario, chapters, choices, evidence expectations, rubric의 5-section Markdown export
 - **대화 뷰**: 태스크별 run·댓글·증거를 대화 형으로 구성 (D3 기준 49,600 이벤트)
 - **증거 뷰**: run의 산출물/증거 표시
 - **결정적 fixtures**: `dashboard/fixtures/` — demo-lecture, D1(20 태스크),
@@ -69,6 +72,20 @@ hermes dashboard
 브라우저에서 `http://localhost:<dashboard-port>/cockpit` 접속.
 데모 데이터는 `dashboard/fixtures/demo-lecture.json` 기반 시나리오를
 사용합니다.
+
+## Teaching Cockpit 2.0 강의 실행
+
+`강의 모드`에서 canonical scenario **“에이전트는 완료했다고 말했지만, 정말 완료됐는가?”**를 선택하면 8개 chapter를 75분 순서로 진행할 수 있습니다. 학습자 선택은 browser session에만 저장되며 Hermes Kanban을 변경하지 않습니다.
+
+- 75분 강사용 진행안: [`docs/LECTURE_75_MIN_GUIDE.md`](docs/LECTURE_75_MIN_GUIDE.md)
+- Lecture MVP 계약: [`docs/LECTURE_MVP_SPEC.md`](docs/LECTURE_MVP_SPEC.md)
+- Scenario Pack protocol: [`docs/SCENARIO_PACK_PROTOCOL.md`](docs/SCENARIO_PACK_PROTOCOL.md)
+
+Focused real-browser acceptance:
+
+```bash
+node e2e/lecture_mvp.e2e.mjs
+```
 
 ## 제거
 
