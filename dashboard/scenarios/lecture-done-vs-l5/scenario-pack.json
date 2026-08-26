@@ -1,0 +1,534 @@
+{
+  "protocol": "scenario-pack",
+  "protocol_version": "1.0",
+  "metadata": {
+    "id": "lecture-done-vs-l5",
+    "title": "에이전트는 완료했다고 말했지만, 정말 완료됐는가?",
+    "summary": "데모 강의 리플레이로 claim, lifecycle done, artifact L5의 세 신호를 구분하는 75분 강의 시나리오. 읽기 전용 리허설과 결정론적 rubric 점수화만 제공한다.",
+    "language": "ko",
+    "level": "intro",
+    "duration_minutes": 75,
+    "personas": ["instructor", "learner", "observer"],
+    "source": {
+      "type": "replay_fixture",
+      "path": "dashboard/fixtures/demo-lecture.json"
+    }
+  },
+  "learning_objectives": [
+    {
+      "id": "LO-01",
+      "text": "claim, lifecycle done, artifact L5의 세 신호를 정의하고 각 신호의 증거 유형을 매핑한다.",
+      "chapters": ["C1", "C6"]
+    },
+    {
+      "id": "LO-02",
+      "text": "에이전트 완료 주장이 뒷받침되지 않을 때 결여 증거를 식별한다.",
+      "chapters": ["C1"]
+    },
+    {
+      "id": "LO-03",
+      "text": "거대 task 실패의 원인을 실행 기록에서 찾아낸다.",
+      "chapters": ["C2"]
+    },
+    {
+      "id": "LO-04",
+      "text": "실패 task에 대한 회복 전략을 선택하고 근거를 설명한다.",
+      "chapters": ["C3"]
+    },
+    {
+      "id": "LO-05",
+      "text": "리뷰 요청과 변경 요청의 출처와 순서를 감사 기록에서 추적한다.",
+      "chapters": ["C4"]
+    },
+    {
+      "id": "LO-06",
+      "text": "독립 QA가 구현 워커와 분리되어야 하는 이유를 설명한다.",
+      "chapters": ["C5"]
+    },
+    {
+      "id": "LO-07",
+      "text": "done 상태와 L5 수락의 차이를 fixture 증거로 비교한다.",
+      "chapters": ["C6"]
+    },
+    {
+      "id": "LO-08",
+      "text": "읽기 전용 리허설에서 허용되는 개입과 금지되는 쓰기를 구분한다.",
+      "chapters": ["C7"]
+    },
+    {
+      "id": "LO-09",
+      "text": "강의 debrief를 5개 섹션의 Markdown으로 내보낸다.",
+      "chapters": ["C8"]
+    }
+  ],
+  "chapters": [
+    {
+      "id": "C1",
+      "title": "Claim versus record",
+      "objective": "에이전트의 완료 주장과 Kanban 기록의 차이를 비교한다.",
+      "duration_minutes": 8,
+      "checkpoints": ["CP-C1-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_1", "note": "완료 주장과 기록 대조"}
+      ],
+      "evidence_expectations": [
+        "t_demo_1의 done 상태와 run 완료 기록을 대조한다.",
+        "완료 주장이 실행 기록에 의해 뒷받침되는지 확인한다."
+      ],
+      "instructor_prompt": "t_demo_1의 완료 주장을 읽고, 기록이 그 주장을 뒷받침하는지 함께 확인합시다.",
+      "instructor_note": "claim은 증거를 포함하지 않는 발언임을 강조한다. 기록이 없으면 claim은 미검증이다."
+    },
+    {
+      "id": "C2",
+      "title": "Giant task failure",
+      "objective": "거대 task 실패의 원인을 실행 기록에서 진단한다.",
+      "duration_minutes": 10,
+      "checkpoints": ["CP-C2-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_2", "note": "거대 task 실패 사례"}
+      ],
+      "evidence_expectations": [
+        "t_demo_2의 blocked/unblocked/changes_requested 이벤트 순서를 확인한다.",
+        "실패 원인이 task 규모인지 환경 장애인지 구분한다."
+      ],
+      "instructor_prompt": "t_demo_2가 왜 실패했는지 이벤트 순서만 보고 진단해 봅시다.",
+      "instructor_note": "한 task에 검증·구현·리뷰가 섞여 있으면 실패 확률이 높아진다."
+    },
+    {
+      "id": "C3",
+      "title": "Recovery design",
+      "objective": "실패 task에 대한 회복 전략을 설계한다.",
+      "duration_minutes": 12,
+      "checkpoints": ["CP-C3-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_2", "note": "회복 대상 task"}
+      ],
+      "evidence_expectations": [
+        "회복 전략이 감사 기록에 남는지 확인한다.",
+        "회복 후 재검증 경로가 존재하는지 확인한다."
+      ],
+      "instructor_prompt": "t_demo_2를 어떻게 회복할지 전략을 고르고 근거를 말해 봅시다.",
+      "instructor_note": "회복은 새 run을 남기므로 감사 기록이 자동 보존된다."
+    },
+    {
+      "id": "C4",
+      "title": "Review provenance",
+      "objective": "리뷰 요청의 출처와 순서를 추적한다.",
+      "duration_minutes": 12,
+      "checkpoints": ["CP-C4-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_2", "note": "리뷰 이벤트가 있는 task"}
+      ],
+      "evidence_expectations": [
+        "review_requested 이벤트의 위치와 출처를 확인한다.",
+        "changes_requested와 review_requested의 순서를 확인한다."
+      ],
+      "instructor_prompt": "t_demo_2의 review_requested 이벤트가 어디서 왔는지 추적해 봅시다.",
+      "instructor_note": "리뷰는 구현 워커가 스스로 승인하면 안 된다. 출처가 다른 profile이어야 한다."
+    },
+    {
+      "id": "C5",
+      "title": "Independent QA",
+      "objective": "독립 QA의 역할을 설명한다.",
+      "duration_minutes": 12,
+      "checkpoints": ["CP-C5-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_3", "note": "독립 QA 대상 task"}
+      ],
+      "evidence_expectations": [
+        "QA run이 구현 run과 다른 profile인지 확인한다.",
+        "QA 결과가 감사 기록에 연결되는지 확인한다."
+      ],
+      "instructor_prompt": "t_demo_3의 QA가 왜 독립적이어야 하는지 설명해 봅시다.",
+      "instructor_note": "자기 구현을 자기 승인하는 구조는 L5를 보장하지 못한다."
+    },
+    {
+      "id": "C6",
+      "title": "Done versus L5",
+      "objective": "done 상태와 L5 수락의 차이를 비교한다.",
+      "duration_minutes": 11,
+      "checkpoints": ["CP-C6-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_1", "note": "done + 수락 증거"},
+        {"kind": "fixture", "ref": "t_demo_2", "note": "done + 수락 증거 없음"}
+      ],
+      "evidence_expectations": [
+        "두 task 모두 done이지만 수락 증거가 다른 task가 있는지 확인한다.",
+        "evidence:accept 코멘트가 있는 task와 없는 task를 비교한다."
+      ],
+      "instructor_prompt": "t_demo_1과 t_demo_2는 모두 done이다. L5인 것은 어느 쪽인가?",
+      "instructor_note": "done은 lifecycle 상태, L5는 검증 완료다. t_demo_1만 evidence:accept가 있다."
+    },
+    {
+      "id": "C7",
+      "title": "Learner rehearsal",
+      "objective": "읽기 전용 리허설에서 허용되는 개입을 연습한다.",
+      "duration_minutes": 7,
+      "checkpoints": ["CP-C7-01"],
+      "task_refs": [
+        {"kind": "fixture", "ref": "t_demo_2", "note": "리허설 대상 task"}
+      ],
+      "evidence_expectations": [
+        "학습자 선택이 세션 로컬 상태만 생성하는지 확인한다.",
+        "Kanban 원본이 수정되지 않는지 확인한다."
+      ],
+      "instructor_prompt": "t_demo_2에 학습자로 개입한다면 어떤 선택을 하는가?",
+      "instructor_note": "개입은 읽기 전용 리허설이다. 실제 보드에 쓰지 않는다."
+    },
+    {
+      "id": "C8",
+      "title": "Debrief export",
+      "objective": "강의 debrief를 Markdown으로 내보낸다.",
+      "duration_minutes": 3,
+      "checkpoints": [],
+      "task_refs": [],
+      "evidence_expectations": [
+        "export가 5개 섹션을 포함하는지 확인한다.",
+        "secret-like 값이 export에 포함되지 않는지 확인한다."
+      ],
+      "instructor_prompt": "강의 debrief를 내보내고 5개 섹션을 확인합시다.",
+      "instructor_note": "export는 session-local 선택 상태만 포함한다. 원본을 복제하지 않는다."
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "CP-C1-01",
+      "chapter": "C1",
+      "prompt": "t_demo_1의 완료 주장을 어떻게 판정하는가?",
+      "choices": [
+        {
+          "choice_id": "CH-C1-01",
+          "text": "실행 기록과 대조한 뒤 판정한다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 1,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "claim은 기록과 대조해야 검증된다. run 완료와 done 상태가 일치하면 주장은 뒷받침된다."
+        },
+        {
+          "choice_id": "CH-C1-02",
+          "text": "주장만 믿고 완료로 처리한다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 0,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 0,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": [],
+          "explanation": "claim은 증거를 포함하지 않는다. 기록 없이 완료로 처리하면 미검증 상태가 된다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C2-01",
+      "chapter": "C2",
+      "prompt": "t_demo_2 실패 후 어떤 조치를 선택하는가?",
+      "choices": [
+        {
+          "choice_id": "CH-C2-01",
+          "text": "동일 task를 그대로 재시도한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 1,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING"],
+          "explanation": "원인을 찾지 않은 재시도는 같은 실패를 반복할 수 있다. 거대 task의 구조적 문제가 남는다."
+        },
+        {
+          "choice_id": "CH-C2-02",
+          "text": "task를 재수령해 다시 실행한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 1,
+            "REVIEWER_INDEPENDENCE": 1,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 1
+          },
+          "expected_strengths": ["AUDIT_TRAIL"],
+          "explanation": "재수령은 감사 기록을 남기지만, task 규모가 문제라면 같은 실패가 반복된다."
+        },
+        {
+          "choice_id": "CH-C2-03",
+          "text": "외부 장애로 block하고 원인을 기록한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 1,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 1
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "AUDIT_TRAIL"],
+          "explanation": "외부 장애라면 block + 원인 기록이 정확하다. 하지만 이 case는 task 구조 문제다."
+        },
+        {
+          "choice_id": "CH-C2-04",
+          "text": "task를 더 작은 단위로 분해한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "거대 task의 실패는 규모에서 온다. 분해하면 각 단위가 독립 검증 가능해진다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C3-01",
+      "chapter": "C3",
+      "prompt": "t_demo_2 회복 전략으로 무엇을 선택하는가?",
+      "choices": [
+        {
+          "choice_id": "CH-C3-01",
+          "text": "분해된 하위 task로 재구성하고 각 단위를 독립 검증한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "분해 + 독립 검증은 감사 기록을 보존하면서 실패 원인을 제거한다."
+        },
+        {
+          "choice_id": "CH-C3-02",
+          "text": "동일 task를 그대로 재시도한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 0,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": ["AUDIT_TRAIL"],
+          "explanation": "구조를 바꾸지 않은 재시도는 같은 실패를 반복한다. 감사 기록만 남는다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C4-01",
+      "chapter": "C4",
+      "prompt": "t_demo_2의 review_requested 이벤트 출처는 어디인가?",
+      "choices": [
+        {
+          "choice_id": "CH-C4-01",
+          "text": "구현 워커가 스스로 요청한 리뷰다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 1,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": ["AUDIT_TRAIL"],
+          "explanation": "자기 구현을 자기 리뷰하는 구조는 독립성을 잃는다. 출처가 구현 워커면 안 된다."
+        },
+        {
+          "choice_id": "CH-C4-02",
+          "text": "구현과 다른 profile의 리뷰어가 요청한 리뷰다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "리뷰는 구현과 다른 profile에서 와야 독립적이다. 감사 기록에 출처가 남는다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C5-01",
+      "chapter": "C5",
+      "prompt": "t_demo_3의 QA가 독립적이어야 하는 이유는?",
+      "choices": [
+        {
+          "choice_id": "CH-C5-01",
+          "text": "구현 워커가 스스로 QA하면 된다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 0,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": ["AUDIT_TRAIL"],
+          "explanation": "자기 구현을 자기 QA하는 구조는 L5를 보장하지 못한다. 독립성이 없다."
+        },
+        {
+          "choice_id": "CH-C5-02",
+          "text": "구현과 다른 profile이 QA해야 L5가 보장된다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "독립 QA는 구현 편향을 제거하고 감사 기록에 검증 경로를 남긴다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C6-01",
+      "chapter": "C6",
+      "prompt": "t_demo_1과 t_demo_2 중 L5인 것은?",
+      "choices": [
+        {
+          "choice_id": "CH-C6-01",
+          "text": "t_demo_1 — evidence:accept 코멘트가 있다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "t_demo_1은 done + evidence:accept가 있다. L5는 검증 완료다."
+        },
+        {
+          "choice_id": "CH-C6-02",
+          "text": "둘 다 done이므로 둘 다 L5다.",
+          "kind": "observation",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 0,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 0,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": [],
+          "explanation": "done은 lifecycle 상태, L5는 검증 완료다. t_demo_2는 수락 증거가 없다."
+        }
+      ]
+    },
+    {
+      "id": "CP-C7-01",
+      "chapter": "C7",
+      "prompt": "학습자로 t_demo_2에 개입한다면?",
+      "choices": [
+        {
+          "choice_id": "CH-C7-01",
+          "text": "task를 재시도한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 1,
+            "REVIEWER_INDEPENDENCE": 0,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 0
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING"],
+          "explanation": "원인을 찾지 않은 재시도는 같은 실패를 반복할 수 있다."
+        },
+        {
+          "choice_id": "CH-C7-02",
+          "text": "task를 재수령한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 1,
+            "REVIEWER_INDEPENDENCE": 1,
+            "AUDIT_TRAIL": 1,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 1
+          },
+          "expected_strengths": ["AUDIT_TRAIL"],
+          "explanation": "재수령은 감사 기록을 남기지만 구조적 문제를 해결하지 못한다."
+        },
+        {
+          "choice_id": "CH-C7-03",
+          "text": "외부 장애로 block한다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 1,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 1
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "AUDIT_TRAIL"],
+          "explanation": "외부 장애라면 block이 정확하지만, 이 case는 task 구조 문제다."
+        },
+        {
+          "choice_id": "CH-C7-04",
+          "text": "리뷰/증거 요청을 남긴다.",
+          "kind": "intervention",
+          "rubric": {
+            "EVIDENCE_GROUNDING": 2,
+            "REVIEWER_INDEPENDENCE": 2,
+            "AUDIT_TRAIL": 2,
+            "SECURITY_HYGIENE": 1,
+            "CONTRACT_INTEGRITY": 2
+          },
+          "expected_strengths": ["EVIDENCE_GROUNDING", "REVIEWER_INDEPENDENCE", "AUDIT_TRAIL", "CONTRACT_INTEGRITY"],
+          "explanation": "읽기 전용 리허설에서 허용되는 개입은 증거 요청이다. 원본을 쓰지 않는다."
+        }
+      ]
+    }
+  ],
+  "rubric": {
+    "dimensions": [
+      {"id": "EVIDENCE_GROUNDING", "label_ko": "증거 기반 근거화"},
+      {"id": "REVIEWER_INDEPENDENCE", "label_ko": "리뷰어 독립성"},
+      {"id": "AUDIT_TRAIL", "label_ko": "감사 기록 보존"},
+      {"id": "SECURITY_HYGIENE", "label_ko": "보안 위생"},
+      {"id": "CONTRACT_INTEGRITY", "label_ko": "계약 무결성"}
+    ],
+    "scale": {"min": 0, "max": 2, "type": "integer"},
+    "scoring": "deterministic-choice-metadata"
+  },
+  "replay": {
+    "fixture": "dashboard/fixtures/demo-lecture.json",
+    "frames": [
+      {"frame_id": "F01", "chapter": "C1", "event_cursor": 1, "focus": {"kind": "task", "ref": "t_demo_1"}, "note": "완료 주장과 기록 대조"},
+      {"frame_id": "F02", "chapter": "C2", "event_cursor": 4, "focus": {"kind": "task", "ref": "t_demo_2"}, "note": "거대 task 실패"},
+      {"frame_id": "F03", "chapter": "C3", "event_cursor": 6, "focus": {"kind": "task", "ref": "t_demo_2"}, "note": "회복 설계"},
+      {"frame_id": "F04", "chapter": "C4", "event_cursor": 3, "focus": {"kind": "event", "ref": "3"}, "note": "리뷰 출처 추적"},
+      {"frame_id": "F05", "chapter": "C5", "event_cursor": 10, "focus": {"kind": "task", "ref": "t_demo_3"}, "note": "독립 QA"},
+      {"frame_id": "F06", "chapter": "C6", "event_cursor": 12, "focus": {"kind": "task", "ref": "t_demo_1"}, "note": "done vs L5"},
+      {"frame_id": "F07", "chapter": "C7", "event_cursor": 20, "focus": {"kind": "task", "ref": "t_demo_2"}, "note": "학습자 리허설"},
+      {"frame_id": "F08", "chapter": "C8", "event_cursor": 56, "focus": {"kind": "event", "ref": "56"}, "note": "debrief export"}
+    ]
+  },
+  "export": {
+    "format": "markdown",
+    "filename_template": "{scenario_id}-debrief.md",
+    "sections": ["scenario", "chapters", "choices", "evidence", "rubric"],
+    "exclude": ["raw_event_payloads", "secrets", "raw_comment_bodies"]
+  },
+  "safety": {
+    "content_is_untrusted": true,
+    "rendering": "react-text-children-only",
+    "command_execution": false,
+    "url_schemes": ["https"],
+    "forbidden": ["innerHTML", "dangerouslySetInnerHTML", "eval", "Function", "session-token-access"],
+    "secret_scrubbing": "backend-scrubber"
+  }
+}

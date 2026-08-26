@@ -1348,3 +1348,436 @@ async def ws_events(ws: WebSocket, since: Optional[int] = Query(None), board: Op
             await ws.close(code=1011)
         except Exception:
             pass
+
+
+# ---------------------------------------------------------------------------
+# Scenario packs (docs/SCENARIO_PACK_PROTOCOL.md) — read-only loader + API
+# ---------------------------------------------------------------------------
+
+SCENARIO_ID_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+SCENARIO_ID_MAX = 64
+
+SAFETY_HTML_TAG_RE = re.compile(r"<[a-zA-Z][^>]*>")
+SAFETY_URI_RE = re.compile(r"(javascript|data)\s*:", re.IGNORECASE)
+SAFETY_TEMPLATE_RE = re.compile(r"(\{\{|\}\}|\$\{)")
+SAFETY_SECRET_RES = (
+    re.compile(r"AKIA[0-9A-Z]{16}"),
+    re.compile(r"ghp_[A-Za-z0-9]{36}"),
+    re.compile(r"sk-[A-Za-z0-9]{20,}"),
+    re.compile(r"BEGIN .* PRIVATE KEY"),
+    re.compile(r"AKID[0-9A-Z]{16}"),
+)
+
+RUBRIC_DIMENSION_IDS = (
+    "EVIDENCE_GROUNDING",
+    "REVIEWER_INDEPENDENCE",
+    "AUDIT_TRAIL",
+    "SECURITY_HYGIENE",
+    "CONTRACT_INTEGRITY",
+)
+
+_FOCUS_COLLECTIONS = {
+    "task": "tasks",
+    "run": "runs",
+    "event": "events",
+    "comment": "comments",
+}
+
+
+def _scenarios_dir() -> Path:
+    home = os.environ.get("HERMES_HOME", "").strip()
+    if home:
+        candidate = Path(home).expanduser() / "scenarios"
+        if candidate.is_dir():
+            return candidate
+    return Path(__file__).resolve().parent / "scenarios"
+
+
+def _schema_path() -> Path:
+    home = os.environ.get("HERMES_HOME", "").strip()
+    if home:
+        candidate = Path(home).expanduser() / "scenarios" / "schema.json"
+        if candidate.is_file():
+            return candidate
+    return Path(__file__).resolve().parent / "scenarios" / "schema.json"
+
+
+def _jsonpath(parts: list) -> str:
+    out = "$"
+    for p in parts:
+        if isinstance(p, int):
+            out += f"[{p}]"
+        else:
+            out += f".{p}"
+    return out
+
+
+def _violation(path: list, code: str, message: str) -> dict:
+    return {"path": _jsonpath(path), "code": code, "message": message}
+
+
+def _iter_strings(node: Any, path: list):
+    if isinstance(node, dict):
+        for k, v in node.items():
+            yield from _iter_strings(v, path + [k])
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _iter_strings(v, path + [i])
+    elif isinstance(node, str):
+        yield path, node
+
+
+def _check_safety(s: str) -> Optional[str]:
+    if SAFETY_HTML_TAG_RE.search(s):
+        return "html tag"
+    if SAFETY_URI_RE.search(s):
+        return "forbidden uri scheme"
+    if SAFETY_TEMPLATE_RE.search(s):
+        return "template marker"
+    for rx in SAFETY_SECRET_RES:
+        if rx.search(s):
+            return "secret-like pattern"
+    return None
+
+
+def _chapter_num(cid: str) -> int:
+    m = re.fullmatch(r"^C([0-9]{1,2})$", cid)
+    return int(m.group(1)) if m else -1
+
+
+def _frame_key(chapter: str, index: int) -> tuple:
+    n = _chapter_num(chapter)
+    return (n, index)
+
+
+def _validate_cross_fields(
+    d: dict,
+    fixture: Optional[dict],
+    fixture_path: list,
+    violations: list,
+) -> None:
+    meta = d.get("metadata")
+    chapters = d.get("chapters") or []
+    checkpoints = d.get("checkpoints") or []
+    objectives = d.get("learning_objectives") or []
+    frames = (d.get("replay") or {}).get("frames") or []
+
+    # V-UNIQUE: chapter ids
+    seen = set()
+    for i, c in enumerate(chapters):
+        cid = c.get("id")
+        if isinstance(cid, str):
+            if cid in seen:
+                violations.append(_violation(
+                    ["chapters", i, "id"], "V-UNIQUE", "duplicate chapter id"))
+            seen.add(cid)
+    chapter_ids = {c.get("id") for c in chapters if isinstance(c.get("id"), str)}
+
+    # V-ORDER: chapter ids strictly increasing
+    nums = [_chapter_num(c.get("id")) for c in chapters if isinstance(c.get("id"), str)]
+    for i in range(1, len(nums)):
+        if nums[i] <= nums[i - 1]:
+            violations.append(_violation(
+                ["chapters", i, "id"], "V-ORDER",
+                "chapter ids must be strictly increasing in array order"))
+            break
+
+    # V-SUM
+    total = sum(
+        c.get("duration_minutes") for c in chapters
+        if isinstance(c.get("duration_minutes"), int)
+    )
+    if isinstance(meta, dict) and isinstance(meta.get("duration_minutes"), int):
+        if total != meta["duration_minutes"]:
+            violations.append(_violation(
+                ["metadata", "duration_minutes"], "V-SUM",
+                f"sum of chapters[].duration_minutes ({total}) must equal "
+                f"metadata.duration_minutes ({meta['duration_minutes']})"))
+
+    # V-REF: learning_objectives -> chapters
+    for i, lo in enumerate(objectives):
+        for j, ref in enumerate(lo.get("chapters") or []):
+            if ref not in chapter_ids:
+                violations.append(_violation(
+                    ["learning_objectives", i, "chapters", j], "V-REF",
+                    f"unknown chapter id {ref!r}"))
+
+    # V-REF: checkpoints -> chapter (+ id segment match)
+    cp_ids = set()
+    for i, cp in enumerate(checkpoints):
+        cid = cp.get("id")
+        if isinstance(cid, str):
+            if cid in cp_ids:
+                violations.append(_violation(
+                    ["checkpoints", i, "id"], "V-UNIQUE", "duplicate checkpoint id"))
+            cp_ids.add(cid)
+        ch = cp.get("chapter")
+        if isinstance(ch, str) and ch not in chapter_ids:
+            violations.append(_violation(
+                ["checkpoints", i, "chapter"], "V-REF",
+                f"unknown chapter id {ch!r}"))
+        if isinstance(cid, str) and isinstance(ch, str):
+            m = re.fullmatch(r"^CP-(C[0-9]{1,2})-[0-9]{2}$", cid)
+            if m and m.group(1) != ch:
+                violations.append(_violation(
+                    ["checkpoints", i, "id"], "V-REF",
+                    "checkpoint id chapter segment must match chapter"))
+
+    # V-REF: chapter.checkpoints -> checkpoints
+    for i, c in enumerate(chapters):
+        for j, ref in enumerate(c.get("checkpoints") or []):
+            if ref not in cp_ids:
+                violations.append(_violation(
+                    ["chapters", i, "checkpoints", j], "V-REF",
+                    f"unknown checkpoint id {ref!r}"))
+
+    # V-REF: replay frames -> chapter / fixture event / focus ref
+    if fixture is None:
+        event_ids = set()
+        focus_ids = {kind: set() for kind in _FOCUS_COLLECTIONS}
+    else:
+        event_ids = {
+            e.get("id") for e in fixture.get("events") or []
+            if isinstance(e, dict)
+        }
+        focus_ids = {}
+        for kind, coll in _FOCUS_COLLECTIONS.items():
+            items = fixture.get(coll) or []
+            if isinstance(items, dict):
+                ids = set(items.keys())
+            else:
+                ids = {
+                    it.get("id") for it in items
+                    if isinstance(it, dict)
+                }
+            if kind == "event":
+                # fixture event ids are integers; focus.ref is a string
+                ids = {str(x) for x in ids if x is not None}
+            focus_ids[kind] = ids
+
+    for i, f in enumerate(frames):
+        ch = f.get("chapter")
+        if isinstance(ch, str) and ch not in chapter_ids:
+            violations.append(_violation(
+                ["replay", "frames", i, "chapter"], "V-REF",
+                f"unknown chapter id {ch!r}"))
+        ec = f.get("event_cursor")
+        if isinstance(ec, int) and fixture is not None and ec not in event_ids:
+            violations.append(_violation(
+                ["replay", "frames", i, "event_cursor"], "V-REF",
+                "event_cursor not found in fixture events"))
+        focus = f.get("focus")
+        if isinstance(focus, dict):
+            kind = focus.get("kind")
+            ref = focus.get("ref")
+            if kind in focus_ids and isinstance(ref, str) and ref not in focus_ids[kind]:
+                violations.append(_violation(
+                    ["replay", "frames", i, "focus", "ref"], "V-REF",
+                    f"focus ref {ref!r} not found in fixture {kind} collection"))
+
+    # V-ORDER: frames sorted by (chapter order, array position)
+    keys = [
+        _frame_key(f.get("chapter"), i)
+        for i, f in enumerate(frames)
+        if isinstance(f.get("chapter"), str)
+    ]
+    for i in range(1, len(keys)):
+        if keys[i] < keys[i - 1]:
+            violations.append(_violation(
+                ["replay", "frames", i, "chapter"], "V-ORDER",
+                "frames must be sorted by chapter order"))
+            break
+
+
+def validate_scenario_pack(
+    d: Any,
+    repo_root: Optional[Path] = None,
+    schema: Optional[dict] = None,
+) -> list:
+    """Validate a scenario pack dict. Returns a list of violation dicts.
+
+    Each violation: {"path": "<JSONPath>", "code": "V-*", "message": str}.
+    Empty list = valid. Deterministic: same input -> same violations.
+    """
+    violations: list = []
+    if not isinstance(d, dict):
+        return [_violation([], "V-TYPE", "pack must be a JSON object")]
+
+    if schema is None:
+        try:
+            schema = json.loads(_schema_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            schema = None
+    if schema is not None:
+        try:
+            import jsonschema
+        except ImportError:
+            jsonschema = None
+        if jsonschema is not None:
+            try:
+                validator = jsonschema.Draft202012Validator(schema)
+                for err in sorted(
+                    validator.iter_errors(d),
+                    key=lambda e: (list(e.path), e.message),
+                ):
+                    code = "V-REQUIRED" if "required" in err.validator else "V-TYPE"
+                    violations.append(_violation(
+                        list(err.path), code, err.message))
+            except Exception:
+                pass
+
+    # V-SAFETY: every string field
+    for path, s in _iter_strings(d, []):
+        hit = _check_safety(s)
+        if hit:
+            violations.append(_violation(path, "V-SAFETY", hit))
+
+    # Cross-field rules (fixture-dependent ones degrade gracefully)
+    fixture = None
+    fixture_path: list = []
+    replay = d.get("replay")
+    if isinstance(replay, dict) and isinstance(replay.get("fixture"), str):
+        fixture_path = ["replay", "fixture"]
+        root = repo_root if repo_root is not None else Path(__file__).resolve().parents[1]
+        rel = Path(replay["fixture"])
+        candidates: list[Path] = []
+        if not rel.is_absolute() and ".." not in rel.parts:
+            candidates.append(root / rel)
+            stripped = Path(*rel.parts[1:]) if rel.parts and rel.parts[0] == "dashboard" else rel
+            if stripped != rel:
+                # Active HERMES_HOME overrides keep fixtures at <home>/fixtures.
+                candidates.append(root / stripped)
+            home = os.environ.get("HERMES_HOME", "").strip()
+            if home:
+                candidates.append(Path(home).expanduser() / stripped)
+            # Installed plugins keep fixtures at <plugin>/dashboard/fixtures.
+            plugin_root = Path(__file__).resolve().parents[1]
+            candidates.append(plugin_root / rel)
+        seen: set[Path] = set()
+        fx_file = next(
+            (p for p in candidates if not (p in seen or seen.add(p)) and p.is_file()),
+            None,
+        )
+        try:
+            if fx_file is None:
+                raise FileNotFoundError
+            fixture = json.loads(fx_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            violations.append(_violation(
+                fixture_path, "V-REF", "fixture file not found or unreadable"))
+            fixture = None
+        if not isinstance(fixture, dict):
+            fixture = None
+
+    _validate_cross_fields(d, fixture, fixture_path, violations)
+    return violations
+
+
+def _scenario_dirs() -> list:
+    out = []
+    seen = set()
+    for base in (
+        _scenarios_dir(),
+        Path(__file__).resolve().parent / "scenarios",
+    ):
+        if base not in seen:
+            seen.add(base)
+            out.append(base)
+    return out
+
+
+def _scenario_repo_root() -> Path:
+    """Repo root for resolving fixture paths relative to the active install."""
+    home = os.environ.get("HERMES_HOME", "").strip()
+    if home:
+        candidate = Path(home).expanduser()
+        if (candidate / "scenarios").is_dir():
+            return candidate
+    return Path(__file__).resolve().parents[1]
+
+
+def _scenario_pack_path(scenario_id: str) -> Optional[Path]:
+    if not SCENARIO_ID_RE.match(scenario_id) or len(scenario_id) > SCENARIO_ID_MAX:
+        return None
+    for base in _scenario_dirs():
+        p = base / scenario_id / "scenario-pack.json"
+        if p.is_file():
+            return p
+    return None
+
+
+def _scenario_meta_summary(d: dict) -> dict:
+    meta = d.get("metadata") or {}
+    return {
+        "id": meta.get("id"),
+        "title": meta.get("title"),
+        "language": meta.get("language"),
+        "level": meta.get("level"),
+        "duration_minutes": meta.get("duration_minutes"),
+        "chapter_count": len(d.get("chapters") or []),
+        "checkpoint_count": len(d.get("checkpoints") or []),
+    }
+
+
+@router.get("/scenarios")
+async def list_scenarios():
+    found = []
+    for base in _scenario_dirs():
+        if not base.is_dir():
+            continue
+        for entry in sorted(base.iterdir()):
+            if not entry.is_dir():
+                continue
+            p = entry / "scenario-pack.json"
+            if not p.is_file():
+                continue
+            try:
+                d = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if validate_scenario_pack(d):
+                continue
+            found.append(_scenario_meta_summary(d))
+    if not found:
+        return JSONResponse(
+            status_code=404, content={"error": "no_scenarios_installed"}
+        )
+    return {"scenarios": found}
+
+
+@router.get("/scenarios/{scenario_id}")
+async def scenario_detail(scenario_id: str):
+    p = _scenario_pack_path(scenario_id)
+    if p is None:
+        return JSONResponse(
+            status_code=404,
+            content={"error": "unknown_scenario", "scenario_id": scenario_id},
+        )
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "schema_violation",
+                "scenario_id": scenario_id,
+                "violations": [
+                    {
+                        "path": "$",
+                        "code": "V-TYPE",
+                        "message": "pack is not valid JSON",
+                    }
+                ],
+            },
+        )
+    violations = validate_scenario_pack(d, repo_root=_scenario_repo_root())
+    if violations:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "schema_violation",
+                "scenario_id": scenario_id,
+                "violations": violations,
+            },
+        )
+    return {"scenario_id": scenario_id, "pack": d}
