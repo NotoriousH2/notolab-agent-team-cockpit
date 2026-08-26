@@ -1,0 +1,344 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "notolab://teaching-cockpit/scenario-pack/1.0",
+  "title": "Scenario Pack (protocol v1.0)",
+  "description": "Versioned, deterministic scenario pack for Teaching Cockpit 2.0 Instructor Mode. Cross-field rules (V-SUM, V-ORDER, V-REF against fixture) are enforced by the validator per docs/SCENARIO_PACK_PROTOCOL.md section 13; this schema covers structure, types, patterns, and enums.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "protocol",
+    "protocol_version",
+    "metadata",
+    "learning_objectives",
+    "chapters",
+    "checkpoints",
+    "rubric",
+    "replay",
+    "export",
+    "safety"
+  ],
+  "properties": {
+    "protocol": { "const": "scenario-pack" },
+    "protocol_version": { "const": "1.0" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "summary", "language", "level", "duration_minutes", "personas", "source"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+          "minLength": 3,
+          "maxLength": 64
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "language": { "enum": ["ko", "en", "ko-en"] },
+        "level": { "enum": ["intro", "intermediate", "advanced"] },
+        "duration_minutes": { "type": "integer", "minimum": 1, "maximum": 600 },
+        "personas": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["instructor", "learner", "observer"] },
+          "contains": { "enum": ["learner"] }
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "path"],
+          "properties": {
+            "type": { "const": "replay_fixture" },
+            "path": {
+              "type": "string",
+              "pattern": "^dashboard/fixtures/[A-Za-z0-9._-]+\\.json$"
+            }
+          }
+        }
+      }
+    },
+    "learning_objectives": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "text", "chapters"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^LO-[0-9]{2}$" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "chapters": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^C[0-9]{1,2}$" }
+          }
+        }
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "objective",
+          "duration_minutes",
+          "checkpoints",
+          "task_refs",
+          "evidence_expectations",
+          "instructor_prompt",
+          "instructor_note"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^C[0-9]{1,2}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "objective": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "duration_minutes": { "type": "integer", "minimum": 1, "maximum": 60 },
+          "checkpoints": {
+            "type": "array",
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^CP-C[0-9]{1,2}-[0-9]{2}$" }
+          },
+          "task_refs": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "ref"],
+              "properties": {
+                "kind": { "enum": ["fixture", "live"] },
+                "ref": {
+                  "type": "string",
+                  "pattern": "^t_[a-z0-9_-]+$"
+                },
+                "note": { "type": "string", "maxLength": 200 }
+              }
+            }
+          },
+          "evidence_expectations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": { "type": "string", "minLength": 1, "maxLength": 400 }
+          },
+          "instructor_prompt": { "type": "string", "minLength": 1, "maxLength": 400 },
+          "instructor_note": { "type": "string", "minLength": 1, "maxLength": 800 }
+        }
+      }
+    },
+    "checkpoints": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "chapter", "prompt", "choices"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^CP-C[0-9]{1,2}-[0-9]{2}$" },
+          "chapter": { "type": "string", "pattern": "^C[0-9]{1,2}$" },
+          "prompt": { "type": "string", "minLength": 1, "maxLength": 400 },
+          "choices": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "choice_id",
+                "text",
+                "kind",
+                "rubric",
+                "expected_strengths",
+                "explanation"
+              ],
+              "properties": {
+                "choice_id": { "type": "string", "pattern": "^CH-C[0-9]{1,2}-[0-9]{2}$" },
+                "text": { "type": "string", "minLength": 1, "maxLength": 300 },
+                "kind": { "enum": ["intervention", "observation"] },
+                "rubric": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "EVIDENCE_GROUNDING",
+                    "REVIEWER_INDEPENDENCE",
+                    "AUDIT_TRAIL",
+                    "SECURITY_HYGIENE",
+                    "CONTRACT_INTEGRITY"
+                  ],
+                  "properties": {
+                    "EVIDENCE_GROUNDING": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "REVIEWER_INDEPENDENCE": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "AUDIT_TRAIL": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "SECURITY_HYGIENE": { "type": "integer", "minimum": 0, "maximum": 2 },
+                    "CONTRACT_INTEGRITY": { "type": "integer", "minimum": 0, "maximum": 2 }
+                  }
+                },
+                "expected_strengths": {
+                  "type": "array",
+                  "maxItems": 5,
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "EVIDENCE_GROUNDING",
+                      "REVIEWER_INDEPENDENCE",
+                      "AUDIT_TRAIL",
+                      "SECURITY_HYGIENE",
+                      "CONTRACT_INTEGRITY"
+                    ]
+                  }
+                },
+                "explanation": { "type": "string", "minLength": 1, "maxLength": 500 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "rubric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dimensions", "scale", "scoring"],
+      "properties": {
+        "dimensions": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label_ko"],
+            "properties": {
+              "id": {
+                "enum": [
+                  "EVIDENCE_GROUNDING",
+                  "REVIEWER_INDEPENDENCE",
+                  "AUDIT_TRAIL",
+                  "SECURITY_HYGIENE",
+                  "CONTRACT_INTEGRITY"
+                ]
+              },
+              "label_ko": { "type": "string", "minLength": 1, "maxLength": 40 }
+            }
+          }
+        },
+        "scale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min", "max", "type"],
+          "properties": {
+            "min": { "const": 0 },
+            "max": { "const": 2 },
+            "type": { "const": "integer" }
+          }
+        },
+        "scoring": { "const": "deterministic-choice-metadata" }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fixture", "frames"],
+      "properties": {
+        "fixture": {
+          "type": "string",
+          "pattern": "^dashboard/fixtures/[A-Za-z0-9._-]+\\.json$"
+        },
+        "frames": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["frame_id", "chapter", "event_cursor", "focus"],
+            "properties": {
+              "frame_id": { "type": "string", "pattern": "^F[0-9]{2,3}$" },
+              "chapter": { "type": "string", "pattern": "^C[0-9]{1,2}$" },
+              "event_cursor": { "type": "integer", "minimum": 1 },
+              "focus": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "ref"],
+                "properties": {
+                  "kind": { "enum": ["task", "run", "event", "comment"] },
+                  "ref": { "type": "string", "minLength": 1 }
+                }
+              },
+              "note": { "type": "string", "maxLength": 200 }
+            }
+          }
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "filename_template", "sections", "exclude"],
+      "properties": {
+        "format": { "const": "markdown" },
+        "filename_template": { "const": "{scenario_id}-debrief.md" },
+        "sections": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "enum": ["scenario", "chapters", "choices", "evidence", "rubric"]
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "enum": ["raw_event_payloads", "secrets", "raw_comment_bodies"]
+          }
+        }
+      }
+    },
+    "safety": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "content_is_untrusted",
+        "rendering",
+        "command_execution",
+        "url_schemes",
+        "forbidden",
+        "secret_scrubbing"
+      ],
+      "properties": {
+        "content_is_untrusted": { "const": true },
+        "rendering": { "const": "react-text-children-only" },
+        "command_execution": { "const": false },
+        "url_schemes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": { "const": "https" }
+        },
+        "forbidden": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": {
+            "enum": [
+              "innerHTML",
+              "dangerouslySetInnerHTML",
+              "eval",
+              "Function",
+              "session-token-access"
+            ]
+          }
+        },
+        "secret_scrubbing": { "const": "backend-scrubber" }
+      }
+    }
+  }
+}
