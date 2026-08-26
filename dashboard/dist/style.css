@@ -759,6 +759,98 @@
   }
 }
 
+/* ---------- Instructor Mode ---------- */
+.tk-instructor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+
+.tk-instructor-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+}
+
+.tk-eyebrow {
+  margin: 0 0 4px;
+  color: var(--tk-accent);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.tk-scenario-select-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 280px;
+  color: var(--tk-text-muted);
+  font-size: 12px;
+}
+
+.tk-scenario-select-label select {
+  min-height: 40px;
+}
+
+.tk-chapter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--tk-border);
+  border-radius: var(--tk-radius);
+  background: var(--tk-bg-raised);
+}
+
+.tk-chapter-progress {
+  color: var(--tk-purple);
+  font-weight: 800;
+}
+
+.tk-chapter-objective {
+  margin: 0;
+  color: var(--tk-text-muted);
+  font-size: 15px;
+}
+
+.tk-instructor-prompt,
+.tk-checkpoint,
+.tk-instructor-note {
+  padding: 12px;
+  border-left: 4px solid var(--tk-accent);
+  background: var(--tk-bg-inset);
+  border-radius: var(--tk-radius-sm);
+}
+
+.tk-checkpoint {
+  border-left-color: var(--tk-purple);
+}
+
+.tk-instructor-note {
+  border-left-color: var(--tk-warn);
+  white-space: pre-wrap;
+}
+
+.tk-note-controls,
+.tk-chapter-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.tk-chapter-nav {
+  justify-content: space-between;
+}
+
+.tk-warning-hint {
+  color: var(--tk-warn);
+  font-weight: 700;
+}
+
 /* ---------- responsive: 390px no page overflow ---------- */
 @media (max-width: 390px) {
   .tk-cockpit-root {
@@ -766,11 +858,17 @@
     overflow-x: hidden;
   }
 
-  .tk-cockpit-header {
+  .tk-cockpit-header,
+  .tk-instructor-heading {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
     padding: 8px 10px;
+  }
+
+  .tk-scenario-select-label {
+    min-width: 0;
+    width: 100%;
   }
 
   .tk-cockpit-controls,

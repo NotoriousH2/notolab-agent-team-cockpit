@@ -243,6 +243,44 @@
     );
   }
 
+  function InstructorPanel(props) {
+    var scenarios = props.scenarios || [];
+    var pack = props.pack;
+    var chapterIndex = props.chapterIndex || 0;
+    var chapters = pack ? (pack.chapters || []) : [];
+    var chapter = chapters[chapterIndex] || null;
+    var checkpoints = pack ? (pack.checkpoints || []) : [];
+    var checkpoint = chapter ? checkpoints.find(function (cp) { return (chapter.checkpoints || []).indexOf(cp.id) >= 0; }) : null;
+    var taskMap = (props.board || {}).tasks || {};
+    var missing = chapter ? (chapter.task_refs || []).filter(function (ref) { return ref.kind === "live" && !taskMap[ref.ref]; }) : [];
+    return h("section", { className: "tk-panel tk-instructor-panel", role: "region", "aria-label": "Instructor Mode" },
+      h("div", { className: "tk-instructor-heading" },
+        h("div", null, h("p", { className: "tk-eyebrow" }, "Teaching Cockpit 2.0"),
+          h("h2", { "data-testid": "scenario-title" }, pack ? safeText(pack.metadata.title) : "강의 시나리오")),
+        h("label", { className: "tk-scenario-select-label" }, "시나리오",
+          h("select", { "data-testid": "scenario-selector", "aria-label": "강의 시나리오 선택", value: props.scenarioId || "", disabled: props.loading,
+            onChange: function (e) { props.onSelectScenario(e.target.value); } },
+            scenarios.map(function (s) { return h("option", { key: safeText(s.id), value: safeText(s.id) }, safeText(s.title)); })))
+      ),
+      props.error ? h("p", { className: "tk-error-hint", role: "alert" }, safeText(props.error.message || props.error)) : null,
+      props.loading ? h("p", { className: "tk-loading-hint" }, "시나리오를 불러오는 중...") : null,
+      chapter ? h("div", { className: "tk-chapter-card", "aria-live": "polite" },
+        h("div", { className: "tk-chapter-progress", "data-testid": "chapter-progress" }, "Chapter " + String(chapterIndex + 1) + " / " + String(chapters.length) + " · " + safeText(chapter.duration_minutes) + "분"),
+        h("h3", { "data-testid": "chapter-title" }, safeText(chapter.title)),
+        h("p", { className: "tk-chapter-objective", "data-testid": "chapter-objective" }, safeText(chapter.objective)),
+        h("div", { className: "tk-instructor-prompt" }, h("strong", null, "강사 진행"), h("p", null, safeText(chapter.instructor_prompt))),
+        checkpoint ? h("div", { className: "tk-checkpoint", "data-testid": "chapter-question" }, h("strong", null, "Checkpoint"), h("p", null, safeText(checkpoint.prompt))) : null,
+        missing.length ? h("p", { className: "tk-warning-hint", "data-testid": "lecture-warning", role: "status" }, "참조를 찾지 못했습니다: " + missing.map(function (r) { return safeText(r.ref); }).join(", ")) : null,
+        h("div", { className: "tk-note-controls" },
+          h("button", { type: "button", "data-testid": "instructor-note-toggle", "aria-expanded": props.noteRevealed ? "true" : "false", onClick: props.onToggleNote }, props.noteRevealed ? "강사 노트 숨기기" : "강사 노트 공개"),
+          props.noteRevealed ? h("p", { className: "tk-instructor-note", "data-testid": "instructor-note", role: "status" }, safeText(chapter.instructor_note)) : null),
+        h("div", { className: "tk-chapter-nav" },
+          h("button", { type: "button", "data-testid": "chapter-prev", disabled: chapterIndex <= 0, onClick: props.onPrev }, "이전"),
+          h("button", { type: "button", "data-testid": "chapter-next", disabled: chapterIndex >= chapters.length - 1, onClick: props.onNext }, "다음"))
+      ) : (!props.loading ? h("p", { className: "tk-empty-hint" }, "시나리오를 선택하세요") : null)
+    );
+  }
+
   function ReplayControls(props) {
     var fixtures = props.fixtures || [];
     var selectedId = props.selectedId;
@@ -306,7 +344,8 @@
   function CockpitPage() {
     var [mode, setMode] = useState(function () {
       try {
-        return window.sessionStorage.getItem("notolab-cockpit-mode") === "replay" ? "replay" : "live";
+        var savedMode = window.sessionStorage.getItem("notolab-cockpit-mode");
+        return savedMode === "replay" || savedMode === "instructor" ? savedMode : "live";
       } catch (e) {
         return "live";
       }
@@ -333,6 +372,13 @@
     var [playing, setPlaying] = useState(false);
     var [speed, setSpeed] = useState(1);
     var [position, setPosition] = useState(0);
+    var [scenarios, setScenarios] = useState([]);
+    var [scenarioId, setScenarioId] = useState("");
+    var [scenarioPack, setScenarioPack] = useState(null);
+    var [scenarioLoading, setScenarioLoading] = useState(false);
+    var [scenarioError, setScenarioError] = useState(null);
+    var [chapterIndex, setChapterIndex] = useState(0);
+    var [noteRevealed, setNoteRevealed] = useState(false);
     var wsRef = useRef(null);
     var replayTimerRef = useRef(null);
 
@@ -340,6 +386,31 @@
       try { window.sessionStorage.setItem("notolab-cockpit-mode", nextMode); } catch (e) {}
       setMode(nextMode);
     }
+
+    useEffect(function () {
+      var cancelled = false;
+      fetchJSON(API_BASE + "/scenarios").then(function (res) {
+        if (cancelled) return;
+        var list = res.scenarios || [];
+        setScenarios(list);
+        if (list.length) setScenarioId(function (id) { return id || list[0].id; });
+      }).catch(function (err) { if (!cancelled) setScenarioError(err); });
+      return function () { cancelled = true; };
+    }, []);
+
+    useEffect(function () {
+      if (!scenarioId) return;
+      var cancelled = false;
+      setScenarioLoading(true); setScenarioError(null); setChapterIndex(0); setNoteRevealed(false);
+      fetchJSON(API_BASE + "/scenarios/" + encodeURIComponent(scenarioId)).then(function (res) {
+        if (cancelled) return;
+        setScenarioPack(res.pack || null); setScenarioLoading(false);
+      }).catch(function (err) {
+        if (cancelled) return;
+        setScenarioError(err); setScenarioLoading(false);
+      });
+      return function () { cancelled = true; };
+    }, [scenarioId]);
 
     // Load boards
     useEffect(function () {
@@ -564,13 +635,31 @@
             "aria-pressed": mode === "replay" ? "true" : "false",
             className: "tk-mode-btn" + (mode === "replay" ? " mode-btn-active" : ""),
             onClick: function () { selectMode("replay"); }
-          }, "리플레이")
+          }, "리플레이"),
+          h("button", {
+            type: "button",
+            "data-testid": "instructor-mode-toggle",
+            "aria-label": "Instructor Mode",
+            "aria-pressed": mode === "instructor" ? "true" : "false",
+            className: "tk-mode-btn" + (mode === "instructor" ? " mode-btn-active" : ""),
+            onClick: function () { selectMode("instructor"); }
+          }, "강의 모드")
         )
       ),
       boardsError
         ? h("div", { className: "tk-error-banner", role: "alert" }, "보드 목록을 불러오지 못했습니다: " + safeText(boardsError.message || boardsError))
         : null,
-      mode === "live"
+      mode === "instructor"
+        ? h(InstructorPanel, {
+            scenarios: scenarios, scenarioId: scenarioId, pack: scenarioPack,
+            loading: scenarioLoading, error: scenarioError, board: board,
+            chapterIndex: chapterIndex, noteRevealed: noteRevealed,
+            onSelectScenario: setScenarioId,
+            onToggleNote: function () { setNoteRevealed(function (v) { return !v; }); },
+            onPrev: function () { setChapterIndex(function (i) { return Math.max(0, i - 1); }); setNoteRevealed(false); },
+            onNext: function () { setChapterIndex(function (i) { return Math.min((scenarioPack && scenarioPack.chapters ? scenarioPack.chapters.length : 1) - 1, i + 1); }); setNoteRevealed(false); }
+          })
+        : mode === "live"
         ? h("div", { className: "tk-cockpit-panels" },
             h("section", { className: "tk-panel tk-panel-lanes", role: "region", "aria-label": "프로파일 레인" },
               h("h2", null, "프로파일 레인"),
