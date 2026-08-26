@@ -87,6 +87,22 @@ Focused real-browser acceptance:
 node e2e/lecture_mvp.e2e.mjs
 ```
 
+### Lecture MVP screenshots
+
+| Instructor Mode — C1 | Done versus L5 — C6 |
+|---|---|
+| ![Instructor Mode C1](docs/assets/lecture-mvp/chapter-1-claim-vs-record.png) | ![Done versus L5 C6](docs/assets/lecture-mvp/chapter-6-done-vs-l5.png) |
+
+| Learner rehearsal — C7 | Debrief export — C8 |
+|---|---|
+| ![Learner rehearsal C7](docs/assets/lecture-mvp/chapter-7-learner-rehearsal.png) | ![Debrief export C8](docs/assets/lecture-mvp/chapter-8-debrief-export.png) |
+
+<p align="center">
+  <img src="docs/assets/lecture-mvp/learner-mobile-390.png" alt="390px learner mobile view" width="390">
+</p>
+
+전체 acceptance 근거는 [`agent_reports/COCO_LECTURE_MVP_ACCEPTANCE.md`](agent_reports/COCO_LECTURE_MVP_ACCEPTANCE.md)를 참고하세요.
+
 ## 제거
 
 ```bash

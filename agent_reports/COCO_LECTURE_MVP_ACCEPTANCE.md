@@ -100,13 +100,22 @@ Learner rehearsal:
 
 External run evidence:
 
-- `/tmp/coco-lecture-active-evidence/active-acceptance.json`
-- `/tmp/coco-lecture-active-evidence/chapter-1.png`
-- `/tmp/coco-lecture-active-evidence/chapter-6.png`
-- `/tmp/coco-lecture-active-evidence/chapter-7.png`
-- `/tmp/coco-lecture-active-evidence/chapter-8.png`
-- `/tmp/coco-lecture-active-evidence/learner-mobile-390.png`
-- `/tmp/coco-lecture-active-evidence/lecture-done-vs-l5-debrief.md`
+- Local-only run JSON: `/tmp/coco-lecture-active-evidence/active-acceptance.json`
+- Local-only exported debrief: `/tmp/coco-lecture-active-evidence/lecture-done-vs-l5-debrief.md`
+
+### GitHub screenshot gallery
+
+| Chapter 1 — Claim versus record | Chapter 6 — Done versus L5 |
+|---|---|
+| ![Chapter 1 Instructor Mode](../docs/assets/lecture-mvp/chapter-1-claim-vs-record.png) | ![Chapter 6 Done versus L5](../docs/assets/lecture-mvp/chapter-6-done-vs-l5.png) |
+
+| Chapter 7 — Learner rehearsal | Chapter 8 — Debrief export |
+|---|---|
+| ![Chapter 7 Learner rehearsal](../docs/assets/lecture-mvp/chapter-7-learner-rehearsal.png) | ![Chapter 8 Debrief export](../docs/assets/lecture-mvp/chapter-8-debrief-export.png) |
+
+<p align="center">
+  <img src="../docs/assets/lecture-mvp/learner-mobile-390.png" alt="390px learner mobile view" width="390">
+</p>
 
 ## Visual teaching clarity
 
